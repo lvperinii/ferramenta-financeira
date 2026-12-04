@@ -91,6 +91,7 @@ export async function syncConnection(connectionId: string): Promise<SyncResult> 
       connectorName: item.connector?.name ?? connection.connectorName,
       executionStatus: item.executionStatus ?? null,
       statusDetail: item.statusDetail ?? null,
+      pluggyUpdatedAt: item.lastUpdatedAt ? new Date(item.lastUpdatedAt) : null,
       updatedAt: new Date(),
     })
     .where(eq(connections.id, connection.id));

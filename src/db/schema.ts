@@ -45,6 +45,8 @@ export const connections = pgTable(
     // (só booleanos, datas e avisos — nenhum dado financeiro).
     executionStatus: text("execution_status"),
     statusDetail: jsonb("status_detail"),
+    // Quando a Pluggy/MeuPluggy coletou os dados do banco pela última vez.
+    pluggyUpdatedAt: timestamp("pluggy_updated_at", { withTimezone: true }),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
     createdAt,
     updatedAt,

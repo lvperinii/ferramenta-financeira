@@ -1,0 +1,1 @@
+ALTER TABLE "connections" ADD COLUMN "pluggy_updated_at" timestamp with time zone;

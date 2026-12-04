@@ -192,7 +192,12 @@ export type Entry = {
 };
 
 /** Pagamentos de fatura aparecem como crédito no cartão e não são gasto nem estorno. */
-export const BILL_PAYMENT_PATTERNS = ["PAGAMENTO RECEBIDO", "PAGAMENTO DE FATURA", "PAGTO FATURA", "PAGAMENTO EFETUADO", "PAGAMENTO FATURA"];
+/**
+ * Trechos que indicam pagamento de fatura num crédito do cartão. Genéricos de
+ * propósito: cada banco escreve de um jeito ("PAGTO DEB AUTOMATICO", "PGTO
+ * FATURA"...). Estornos usam outras palavras (ESTORNO, CREDITO, DEVOLUCAO).
+ */
+export const BILL_PAYMENT_PATTERNS = ["PAGAMENTO", "PAGTO", "PGTO", "DEB AUT", "DEB. AUT", "DEBITO AUT", "DÉBITO AUT"];
 
 export function isBillPayment(description: string): boolean {
   const d = description.toUpperCase();
@@ -637,4 +642,35 @@ export function cardSignFor(mode: SignMode, c: SignCounts): CardSign {
 export function invertsTransaction(sign: CardSign | undefined, totalInstallments: number | null): boolean {
   if (!sign) return false;
   return (totalInstallments ?? 0) > 1 ? sign.installment : sign.single;
+}
+
+// ---------------------------------------------------------------- Fatura oficial do banco
+
+/**
+ * Quando o banco já fechou a fatura, o total dela (vindo da Pluggy) é a
+ * referência: substitui a soma calculada daquele cartão no mês. A diferença é
+ * guardada para o painel avisar quando os lançamentos não batem com a fatura.
+ */
+export type CardMonthTotal = { cardId: string; computedCents: number; billCents: number | null; totalCents: number };
+
+export function cardTotalsForMonth(s: MonthSummary, cardIds: string[], billTotals: Map<string, Map<string, number>>): CardMonthTotal[] {
+  return cardIds.map((cardId) => {
+    const v = s.byCard.find((b) => b.cardId === cardId);
+    const computedCents = (v?.postedCents ?? 0) + (v?.projectedCents ?? 0);
+    const billCents = billTotals.get(cardId)?.get(s.month) ?? null;
+    return { cardId, computedCents, billCents, totalCents: billCents ?? computedCents };
+  });
+}
+
+/** Resumo do mês com os totais de cartão ajustados pelas faturas oficiais. */
+export function withBillTotals(s: MonthSummary, totals: CardMonthTotal[]): MonthSummary {
+  const delta = totals.reduce((a, t) => a + (t.totalCents - t.computedCents), 0);
+  if (delta === 0) return s;
+  return {
+    ...s,
+    cardsCents: s.cardsCents + delta,
+    newPurchasesCents: s.newPurchasesCents + delta,
+    totalCents: s.totalCents + delta,
+    leftoverCents: s.leftoverCents - delta,
+  };
 }
