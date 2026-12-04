@@ -10,6 +10,7 @@ import {
   cardEntries,
   cardsToday,
   cardTimelines,
+  rulerLanes,
   cardTotalsForMonth,
   withBillTotals,
   cycleProgress,
@@ -339,5 +340,29 @@ describe("fatura oficial do banco", () => {
     const adj = withBillTotals(s, totals);
     assert.equal(adj.cardsCents, 552470);
     assert.equal(adj.leftoverCents, 1000000 - 552470);
+  });
+});
+
+describe("régua: só o mês corrente", () => {
+  it("usa a fatura fechada do mês com o total oficial e ignora a do mês seguinte", () => {
+    const real = cardEntries(
+      [
+        tx({ id: "r1", date: "2026-11-20", amountCents: -670000 }), // vence 05/12
+        tx({ id: "r2", date: "2026-11-30", amountCents: -190000 }), // vence 05/01
+      ],
+      cards,
+    );
+    const tl = cardTimelines([A], real, "2026-12-04");
+    const [lane] = rulerLanes(tl, "2026-12", new Map([["a", new Map([["2026-12", 552470]])]]));
+    assert.deepEqual(lane.monthBill, { dueOn: "2026-12-05", cents: 552470, closed: true, official: true });
+    assert.equal(lane.openDueInMonth, false);
+    assert.equal(lane.closesOn, "2026-12-25");
+  });
+  it("cartão cuja fatura aberta vence no mês mostra o valor até agora", () => {
+    const real = cardEntries([tx({ id: "r3", cardId: "b", date: "2026-11-20", amountCents: -40000 })], cards);
+    const [lane] = rulerLanes(cardTimelines([B], real, "2026-12-01"), "2026-12", new Map());
+    assert.equal(lane.monthBill?.closed, false);
+    assert.equal(lane.monthBill?.cents, 40000);
+    assert.equal(lane.openDueInMonth, true);
   });
 });

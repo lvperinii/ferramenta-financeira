@@ -709,3 +709,27 @@ export function withBillTotals(s: MonthSummary, totals: CardMonthTotal[]): Month
     leftoverCents: s.leftoverCents - delta,
   };
 }
+
+/** Faixa da régua: só a fatura que vence no mês corrente, com o mesmo valor da tabela. */
+export type RulerLane = {
+  cardId: string;
+  name: string;
+  closesOn: string;
+  /** O ciclo aberto vence no mês corrente (a faixa de compras leva até ele). */
+  openDueInMonth: boolean;
+  /** Fatura que vence no mês corrente; null se ela já venceu ou não existe. */
+  monthBill: { dueOn: string; cents: number; closed: boolean; official: boolean } | null;
+};
+
+export function rulerLanes(timelines: CardTimeline[], month: string, billTotals: Map<string, Map<string, number>>): RulerLane[] {
+  return timelines.map((t) => {
+    const official = billTotals.get(t.cardId)?.get(month);
+    let monthBill: RulerLane["monthBill"] = null;
+    if (t.closed && t.closed.month === month) {
+      monthBill = { dueOn: t.closed.dueOn, cents: official ?? t.closed.cents, closed: true, official: official !== undefined };
+    } else if (t.open.month === month) {
+      monthBill = { dueOn: t.open.dueOn, cents: official ?? t.open.cents, closed: false, official: official !== undefined };
+    }
+    return { cardId: t.cardId, name: t.name, closesOn: t.closesOn, openDueInMonth: t.open.month === month, monthBill };
+  });
+}
