@@ -6,6 +6,7 @@ import { and, count, desc, eq, gte, isNotNull, max, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { accounts, billImports, cards, categories, categoryRules, connections, creditCardBills, transactions } from "@/db/schema";
 import { addDays, invertsTransaction, isBillPayment, matchesBillTotal, parseCents } from "@/lib/finance/core";
+import { hasTranslation, translateCategory } from "@/lib/finance/categories-pt";
 import { brlCents, dayLabel } from "@/lib/finance/format";
 import { cardSignInversion, todaySaoPaulo } from "@/lib/finance/load";
 import { getSessionEmail } from "@/lib/session";
@@ -233,6 +234,11 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
   }
   for (const list of creditsByAccount.values()) list.sort((a, b) => b.cents - a.cents);
 
+  // Categorias do banco sem tradução conhecida e sem regra "a categoria do banco é".
+  const ruledPatterns = new Set(rules.filter((r) => r.matchType === "pluggy_category").map((r) => r.pattern.toLowerCase()));
+  const untranslated = pluggyCats
+    .map((x) => x.name ?? "")
+    .filter((n) => n && !hasTranslation(n) && !ruledPatterns.has(n.toLowerCase()));
   const linkedName = (accountId: string | null) => creditAccounts.find((a) => a.id === accountId)?.name;
   const imports = await db
     .select({
@@ -424,7 +430,7 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
           <section id="categorias" className={c.block} aria-labelledby="h-categorias">
             <div className={ui.sectionHead}>
               <h2 id="h-categorias">Categorias automáticas</h2>
-              <p className={ui.note}>Um trecho da descrição vale mais que a categoria do banco. Sem regra, fica a categoria que o banco enviou.</p>
+              <p className={ui.note}>Um trecho da descrição vale mais que a categoria do banco. Sem regra, fica a categoria que o banco enviou, traduzida para o português.</p>
             </div>
             {rules.length > 0 && (
               <table className={ui.table}>
@@ -434,7 +440,7 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
                       <td>
                         {r.matchType === "pluggy_category" ? "Categoria do banco é " : "Descrição contém "}“{r.pattern}”
                       </td>
-                      <td>vai para {r.category}</td>
+                      <td>vai para {translateCategory(r.category)}</td>
                       <td className={c.actionCell}>
                         <Remove action={removerRegra} id={r.id} what="esta regra" />
                       </td>
@@ -457,13 +463,37 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
               </label>
               <label>
                 Sua categoria
-                <input name="category" required maxLength={80} list="categorias" placeholder="Ex.: Restaurantes…" />
+                <input name="category" required maxLength={80} list="lista-categorias" placeholder="Ex.: Restaurantes…" />
               </label>
               <div>
                 <SubmitButton label="Adicionar regra" />
               </div>
             </form>
-            {pluggyCats.length > 0 && <p className={ui.note} style={{ marginTop: 10 }}>Categorias que os bancos enviaram: {pluggyCats.map((x) => x.name).join(", ")}.</p>}
+            {untranslated.length > 0 && (
+              <div className={ui.callout} style={{ marginTop: 14 }}>
+                <p style={{ margin: "0 0 10px" }}>
+                  Categorias do banco ainda sem tradução: escreva o nome em português de cada uma (vira uma regra acima).
+                </p>
+                {untranslated.map((name) => (
+                  <form key={name} action={salvarRegra} className={`${ui.form} ${c.inlineForm}`} autoComplete="off">
+                    <input type="hidden" name="matchType" value="pluggy_category" />
+                    <input type="hidden" name="pattern" value={name} />
+                    <label>
+                      “{name}” em português
+                      <input name="category" required maxLength={80} list="lista-categorias" />
+                    </label>
+                    <div>
+                      <SubmitButton label="Traduzir" />
+                    </div>
+                  </form>
+                ))}
+              </div>
+            )}
+            {pluggyCats.length > 0 && (
+              <p className={ui.note} style={{ marginTop: 10 }}>
+                Categorias que os bancos enviaram: {[...new Set(pluggyCats.map((x) => translateCategory(x.name ?? "")))].join(", ")}.
+              </p>
+            )}
           </section>
 
           <section id="diagnostico" className={c.block} aria-labelledby="h-diagnostico">
@@ -570,14 +600,14 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
         </div>
       </div>
 
-      <datalist id="categorias">
-        {myCategories.map((x) => (
-          <option key={x.name} value={x.name} />
+      <datalist id="lista-categorias">
+        {[...new Set(myCategories.map((x) => translateCategory(x.name)))].map((x) => (
+          <option key={x} value={x} />
         ))}
       </datalist>
       <datalist id="categorias-pluggy">
         {pluggyCats.map((x) => (
-          <option key={x.name} value={x.name ?? ""} />
+          <option key={x.name} value={x.name ?? ""} label={translateCategory(x.name ?? "")} />
         ))}
       </datalist>
     </>

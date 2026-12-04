@@ -2,9 +2,12 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories } from "@/db/schema";
+import { translateCategory } from "@/lib/finance/categories-pt";
 
 /** Id da categoria do usuário com esse nome, criando-a se ainda não existir. */
-export async function ensureCategoryId(userId: string, name: string): Promise<string> {
+export async function ensureCategoryId(userId: string, typed: string): Promise<string> {
+  // Categorias sempre em português.
+  const name = translateCategory(typed);
   const db = getDb();
   const [inserted] = await db
     .insert(categories)

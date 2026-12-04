@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { categories, planActuals, planAmounts, planLines } from "@/db/schema";
 import { monthOf, parseCents } from "./core";
+import { translateCategory } from "./categories-pt";
 import { isPlanGroup, type PlanLine } from "./plan";
 
 /** Todas as linhas do planejamento do usuário, com valores e realizados. Toda consulta filtra por `userId`. */
@@ -44,7 +45,7 @@ export async function loadPlanLines(userId: string): Promise<PlanLine[]> {
     name: r.name,
     position: r.position,
     payment: r.payment === "card" ? "card" : "outside",
-    category: r.category,
+    category: r.category ? translateCategory(r.category) : null,
     dueDay: r.dueDay,
     startMonth: monthOf(r.startMonth),
     endMonth: r.endMonth ? monthOf(r.endMonth) : null,

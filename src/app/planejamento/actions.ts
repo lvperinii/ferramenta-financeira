@@ -7,6 +7,7 @@ import { z } from "zod";
 import { getDb } from "@/db";
 import { budgets, categories, fixedExpenses, incomes, planActuals, planAmounts, planLines } from "@/db/schema";
 import { ensureCategoryId } from "@/lib/categories";
+import { translateCategory } from "@/lib/finance/categories-pt";
 import { addMonths, centsToMoney, monthOf, parseUserAmount } from "@/lib/finance/core";
 import { PLAN_GROUPS } from "@/lib/finance/plan";
 import { getSessionEmail } from "@/lib/session";
@@ -94,20 +95,22 @@ async function resolveCategory(
   if (!v.category) return null;
   const catId = await ensureCategoryId(userId, v.category);
   if (v.payment === "card") {
-    const [clash] = await getDb()
-      .select({ name: planLines.name })
+    // Compara pelo nome em português: "Groceries" e "Supermercado" são a mesma categoria.
+    const wanted = translateCategory(v.category).toLowerCase();
+    const others = await getDb()
+      .select({ name: planLines.name, category: categories.name })
       .from(planLines)
+      .innerJoin(categories, eq(planLines.categoryId, categories.id))
       .where(
         and(
           eq(planLines.userId, userId),
           eq(planLines.payment, "card"),
-          eq(planLines.categoryId, catId),
           or(isNull(planLines.endMonth), gte(planLines.endMonth, first(v.month))),
           exceptLineId ? ne(planLines.id, exceptLineId) : undefined,
         ),
-      )
-      .limit(1);
-    if (clash) fail(v.month, `A categoria "${v.category}" já está na linha "${clash.name}". Use outra categoria.`, v);
+      );
+    const clash = others.find((o) => translateCategory(o.category).toLowerCase() === wanted);
+    if (clash) fail(v.month, `A categoria "${translateCategory(v.category)}" já está na linha "${clash.name}". Use outra categoria.`, v);
   }
   return catId;
 }
@@ -289,7 +292,7 @@ export async function trazerCadastroAntigo(formData: FormData): Promise<void> {
           userId,
           group: "fixas",
           section: "Cartão",
-          name: list[0].category,
+          name: translateCategory(list[0].category),
           position: ++position,
           payment: "card",
           categoryId: list[0].categoryId,
