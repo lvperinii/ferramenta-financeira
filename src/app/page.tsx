@@ -18,6 +18,7 @@ import {
   monthSummary,
   outlook,
   purchasesBetween,
+  rulerLanes,
   withBillTotals,
 } from "@/lib/finance/core";
 import { brlCents, dayLabel, monthLabel, monthShortLabel, percentLabel } from "@/lib/finance/format";
@@ -87,7 +88,8 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
   const monthXs = bills.map((b) => ({ key: b.month, label: monthShortLabel(b.month), tipTitle: monthLabel(b.month), highlight: b.month === month }));
   const billValue = (cardId: string, m: string, posted: number, projected: number) => data.billTotals.get(cardId)?.get(m) ?? posted + projected;
 
-  const timelines = cardTimelines(data.cards, data.entries, data.today).map((t) => ({ ...t, color: cardColor(data, t.cardId) }));
+  // Régua: só a fatura que vence no mês corrente, com o mesmo valor da tabela do mês.
+  const timelines = rulerLanes(cardTimelines(data.cards, data.entries, data.today), current, data.billTotals).map((t) => ({ ...t, color: cardColor(data, t.cardId) }));
   const days = dailySpend(data.entries, addDays(data.today, -29), data.today);
   const daysTotal = days.reduce((a, d) => a + d.cents, 0);
   const today = cardsToday(data.cards, data.entries, data.today);
@@ -152,7 +154,7 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
       {/* Régua do ciclo: o elemento central do painel */}
       <section className={ui.section} aria-labelledby="ciclo">
         <div className={ui.sectionHead}>
-          <h2 id="ciclo">Ciclo dos cartões a partir de hoje</h2>
+          <h2 id="ciclo">Faturas de {monthLabel(current)} e fechamentos</h2>
           <p className={ui.note}>Passe o mouse ou use Tab nos marcadores para ver os valores.</p>
         </div>
         {timelines.length === 0 ? (
@@ -163,10 +165,10 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
           <>
             <CycleRuler lanes={timelines} today={data.today} />
             <p className={s.rulerKey}>
-              <span>● fatura fechada, a vencer</span>
-              <span>◆ fechamento da fatura aberta</span>
-              <span>○ vencimento da fatura aberta, com o valor até agora</span>
-              <span>faixa larga: compras feitas até o fechamento entram na fatura aberta</span>
+              <span>● fatura fechada que vence neste mês</span>
+              <span>○ fatura ainda aberta que vence neste mês, valor até agora</span>
+              <span>◆ próximo fechamento do cartão</span>
+              <span>faixa larga: até quando uma compra de hoje ainda cai neste mês</span>
             </p>
           </>
         )}
