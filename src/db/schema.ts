@@ -249,7 +249,7 @@ export const importedTransactions = pgTable(
   (t) => [uniqueIndex("imported_transactions_user_key_uq").on(t.userId, t.dedupeKey), index("imported_transactions_card_due_idx").on(t.cardId, t.dueDate)],
 );
 
-/** Contas fixas pagas fora do cartão. Meses no formato primeiro dia do mês. */
+/** (Antigo) Contas fixas pagas fora do cartão; substituídas por `plan_lines`. Só lidas para levar ao planejamento. */
 export const fixedExpenses = pgTable(
   "fixed_expenses",
   {
@@ -306,7 +306,7 @@ export const categoryRules = pgTable(
 );
 
 /**
- * Limite mensal por categoria. `month` = primeiro dia do mês.
+ * (Antigo) Limite mensal por categoria; substituído por `plan_lines`. `month` = primeiro dia do mês.
  * Vale a partir desse mês até o próximo registro da mesma categoria.
  */
 export const budgets = pgTable(
@@ -325,6 +325,63 @@ export const budgets = pgTable(
     createdAt,
   },
   (t) => [uniqueIndex("budgets_user_category_month_uq").on(t.userId, t.categoryId, t.month)],
+);
+
+/**
+ * Planejamento mensal: cada linha é um lançamento previsto (aluguel, mercado…),
+ * dentro de um grupo (fixas | lazer | compras | investimentos) e de uma seção
+ * livre (Casa, Bem estar…). `payment`: "card" = o realizado vem dos gastos da
+ * categoria nas faturas; "outside" = pago fora do cartão, realizado = previsto
+ * ou o valor digitado no mês. Meses = primeiro dia do mês. Uma linha removida
+ * ganha `end_month`, para os meses anteriores continuarem como estavam.
+ */
+export const planLines = pgTable(
+  "plan_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    group: text("group").notNull(),
+    section: text("section").notNull(),
+    name: text("name").notNull(),
+    position: integer("position").notNull(),
+    payment: text("payment").notNull(), // card | outside
+    categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+    dueDay: integer("due_day"),
+    startMonth: date("start_month").notNull(),
+    endMonth: date("end_month"),
+    createdAt,
+  },
+  (t) => [index("plan_lines_user_idx").on(t.userId)],
+);
+
+/** Valor previsto de uma linha; vale a partir de `month` até o próximo registro. */
+export const planAmounts = pgTable(
+  "plan_amounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    lineId: uuid("line_id")
+      .notNull()
+      .references(() => planLines.id, { onDelete: "cascade" }),
+    month: date("month").notNull(),
+    amount: money("amount").notNull(),
+  },
+  (t) => [uniqueIndex("plan_amounts_line_month_uq").on(t.lineId, t.month)],
+);
+
+/** Realizado digitado à mão para uma linha num mês (só daquele mês). */
+export const planActuals = pgTable(
+  "plan_actuals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    lineId: uuid("line_id")
+      .notNull()
+      .references(() => planLines.id, { onDelete: "cascade" }),
+    month: date("month").notNull(),
+    amount: money("amount").notNull(),
+  },
+  (t) => [uniqueIndex("plan_actuals_line_month_uq").on(t.lineId, t.month)],
 );
 
 /**

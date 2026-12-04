@@ -77,6 +77,9 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
   const summary = withBillTotals(rawSummary, cardTotals);
   const mismatched = cardTotals.filter((t) => t.billCents !== null && Math.abs(t.billCents - t.computedCents) >= 100);
   const committedPct = summary.incomeCents > 0 ? Math.round((1000 * summary.totalCents) / summary.incomeCents) / 10 : null;
+  // Orçamento do cartão: categorias com limite no planejamento ou com compras no cartão
+  // (linhas pagas fora do cartão já aparecem no Planejamento).
+  const cardCategories = summary.categories.filter((c) => c.budgetCents > 0 || c.newCents !== 0 || c.pastInstallmentsCents !== 0);
   const next = addMonths(month, 1);
   const rawNext = monthSummary(data.entries, next, 0, new Map());
   const nextSummary = withBillTotals(rawNext, cardTotalsForMonth(rawNext, cardIds, data.billTotals));
@@ -165,7 +168,7 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
         </div>
         {timelines.length === 0 ? (
           <p className={ui.empty}>
-            Cadastre o fechamento e o vencimento dos seus cartões em <Link href="/configuracoes">Cartões e orçamento</Link> para ver a régua.
+            Cadastre o fechamento e o vencimento dos seus cartões em <Link href="/configuracoes">Cartões</Link> para ver a régua.
           </p>
         ) : (
           <>
@@ -214,7 +217,7 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
         <p className={`${ui.callout} ${ui.small}`}>
           Em {mismatched.map((t) => data.cardNames.get(t.cardId)).join(" e ")}, o valor mostrado é o da fatura fechada pelo banco. Os lançamentos importados somam{" "}
           {mismatched.map((t) => brlCents(t.computedCents)).join(" e ")}. Para ver a diferença, abra o diagnóstico em{" "}
-          <Link href="/configuracoes#diagnostico">Cartões e orçamento</Link>.
+          <Link href="/configuracoes#diagnostico">Cartões</Link>.
         </p>
       )}
 
@@ -298,7 +301,9 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
         <section className={ui.section} aria-labelledby="orcamento">
           <div className={ui.sectionHead}>
             <h2 id="orcamento">Orçamento de {monthLabel(month)}</h2>
-            <p className={ui.note}>Limite total {brlCents(summary.budgetTotalCents)}</p>
+            <p className={ui.note}>
+              Limite no cartão {brlCents(summary.budgetTotalCents)} · <Link href={month === current ? "/planejamento" : `/planejamento?mes=${month}`}>Ver planejamento</Link>
+            </p>
           </div>
           <ul className={s.legend}>
             <li>
@@ -310,13 +315,13 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
               compras do ciclo e contas fixas
             </li>
           </ul>
-          {summary.categories.length === 0 ? (
+          {cardCategories.length === 0 ? (
             <p className={ui.empty}>
-              Nenhum gasto neste mês ainda. Defina limites por categoria em <Link href="/configuracoes#orcamento">Cartões e orçamento</Link>.
+              Nenhum gasto no cartão neste mês ainda. Defina quanto quer gastar por categoria no <Link href="/planejamento">Planejamento</Link>.
             </p>
           ) : (
             <div className={s.meterList}>
-              {summary.categories.map((c) => {
+              {cardCategories.map((c) => {
                 const scale = Math.max(c.budgetCents, c.totalCents, 1);
                 const t = tone(c.usePercent);
                 const nowCents = Math.max(c.newCents + c.fixedCents, 0);

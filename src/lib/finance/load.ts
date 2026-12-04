@@ -1,16 +1,14 @@
 import "server-only";
-import { and, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   accounts,
-  budgets,
   cards,
   categories,
   categoryRules,
   connections,
   billImports,
   creditCardBills,
-  fixedExpenses,
   importedTransactions,
   incomes,
   transactions,
@@ -25,7 +23,6 @@ import {
   addMonths,
   cardEntries,
   categorize,
-  fixedEntries,
   monthOf,
   parseCents,
   outstandingCents,
@@ -37,6 +34,8 @@ import {
   type SignMode,
   valueForMonth,
 } from "./core";
+import { type PlanLine, planBudgets, planFixedEntries } from "./plan";
+import { loadPlanLines } from "./plan-load";
 
 function toSignMode(v: string | null | undefined): SignMode {
   return v === "normal" || v === "inverted" ? v : "auto";
@@ -114,6 +113,8 @@ export type FinanceData = {
   warnings: string[];
   incomeFor: (month: string) => number;
   budgetsFor: (month: string) => Map<string, number>;
+  /** Linhas do planejamento (renda vem de `incomeFor`). */
+  plan: PlanLine[];
 };
 
 /** Carrega tudo do usuário e monta os lançamentos por competência. Toda consulta filtra por `userId`. */
@@ -257,50 +258,15 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
   }));
   const real = cardEntries(cardTxs, new Map(cardRules.map((c) => [c.id, c])));
 
-  const fixedRows = await db
-    .select({
-      id: fixedExpenses.id,
-      name: fixedExpenses.name,
-      amount: fixedExpenses.amount,
-      dueDay: fixedExpenses.dueDay,
-      startMonth: fixedExpenses.startMonth,
-      endMonth: fixedExpenses.endMonth,
-      category: categories.name,
-    })
-    .from(fixedExpenses)
-    .leftJoin(categories, eq(fixedExpenses.categoryId, categories.id))
-    .where(eq(fixedExpenses.userId, userId));
   const months = Array.from({ length: 26 }, (_, i) => addMonths(currentMonth, i - 13));
-  const fixed = fixedEntries(
-    fixedRows.map((f) => ({
-      id: f.id,
-      name: f.name,
-      cents: parseCents(f.amount),
-      dueDay: f.dueDay,
-      category: f.category ?? "Contas fixas",
-      startMonth: f.startMonth ? monthOf(f.startMonth) : null,
-      endMonth: f.endMonth ? monthOf(f.endMonth) : null,
-    })),
-    months,
-  );
+  const plan = await loadPlanLines(userId);
+  const fixed = planFixedEntries(plan, months);
 
   const incomeValues: MonthlyValue[] = (await db.select().from(incomes).where(eq(incomes.userId, userId))).map((i) => ({
     month: monthOf(i.month),
     cents: parseCents(i.amount),
     oneOff: i.oneOff,
   }));
-
-  const budgetRows = await db
-    .select({ category: categories.name, month: budgets.month, amount: budgets.limitAmount })
-    .from(budgets)
-    .innerJoin(categories, eq(budgets.categoryId, categories.id))
-    .where(and(eq(budgets.userId, userId), isNotNull(budgets.month)));
-  const budgetsByCategory = new Map<string, MonthlyValue[]>();
-  for (const b of budgetRows) {
-    const list = budgetsByCategory.get(b.category) ?? [];
-    list.push({ month: monthOf(b.month), cents: parseCents(b.amount) });
-    budgetsByCategory.set(b.category, list);
-  }
 
   const billTotals = new Map<string, Map<string, number>>();
   if (linkedAccountIds.length > 0) {
@@ -365,13 +331,7 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
     cardNames: new Map(cardRules.map((c) => [c.id, c.name])),
     warnings,
     incomeFor: (month) => valueForMonth(incomeValues, month),
-    budgetsFor: (month) => {
-      const m = new Map<string, number>();
-      for (const [category, values] of budgetsByCategory) {
-        const v = valueForMonth(values, month);
-        if (v > 0) m.set(category, v);
-      }
-      return m;
-    },
+    budgetsFor: (month) => planBudgets(plan, month),
+    plan,
   };
 }

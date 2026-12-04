@@ -243,10 +243,13 @@ Definido em `src/db/schema.ts`:
 | `categories` | Categorias próprias | `(user_id, name)` |
 | `transactions` | Movimentações; categoria Pluggy + categoria própria | `pluggy_transaction_id` |
 | `investments` | Posições | `pluggy_investment_id` |
-| `budgets` | Limite por categoria, vale a partir de `month` | `(user_id, category_id, month)` |
+| `budgets` | (Antigo) limite por categoria; substituído pelo planejamento, só lido para conversão | `(user_id, category_id, month)` |
 | `credit_card_bills` | Faturas fechadas dos cartões | `pluggy_bill_id` |
 | `cards` | Ciclo de cada cartão (fechamento, vencimento, pontos, limite total), ligado a uma conta CREDIT | `account_id` |
-| `fixed_expenses` | Contas fixas fora do cartão | — |
+| `fixed_expenses` | (Antigo) contas fixas; substituídas pelo planejamento, só lidas para conversão | — |
+| `plan_lines` | Linhas do planejamento: grupo, seção, nome, cartão/fora, categoria, meses de vigência | — |
+| `plan_amounts` | Previsto de uma linha, vale a partir de `month` | `(line_id, month)` |
+| `plan_actuals` | Realizado digitado de uma linha num mês | `(line_id, month)` |
 | `incomes` | Renda a partir de um mês, ou só num mês (`one_off`) | `(user_id, month, one_off)` |
 | `category_rules` | Descrição/categoria Pluggy → categoria própria | — |
 | `webhook_events` | Avisos recebidos | `event_id` |
@@ -266,7 +269,8 @@ src/
   app/
     page.tsx                         Painel (página inicial): régua do ciclo, mês, gráficos
     conexoes/page.tsx                bancos conectados, contas, últimos lançamentos
-    configuracoes/                   cartões, renda, contas fixas, limites, regras, diagnóstico
+    planejamento/                    salário, previsto x realizado por grupo/seção/linha
+    configuracoes/                   cartões, faturas importadas, regras, diagnóstico
     components/painel/               CycleRuler, StackedColumns (SVG), TooltipLayer
     components/AppHeader.tsx         cabeçalho e navegação
     globals.css, ui.module.css       base visual e peças compartilhadas
@@ -286,6 +290,7 @@ src/
   lib/sync.ts                        sincronização com a Pluggy
   lib/money.ts                       conversão/formatação de dinheiro
   lib/finance/core.ts                regras de fatura/orçamento (puro, testado)
+  lib/finance/plan.ts                planejamento (puro, testado); plan-load.ts carrega do banco
   lib/finance/load.ts, format.ts     carga do banco e formatação
 tests/                               testes (node --test)
   lib/users.ts, lib/connections.ts   usuário, auditoria, posse de conexões
@@ -334,7 +339,7 @@ fechada a vencer, o fechamento e a fatura aberta. Skills usadas:
 ## 10. Faturas importadas por arquivo
 
 Para cartões sem Open Finance (ex.: Mercado Pago em PDF, C6 em Excel com senha),
-em Cartões e orçamento → Importar fatura. Leitura em `src/lib/finance/imports/`:
+em Cartões → Importar fatura. Leitura em `src/lib/finance/imports/`:
 `parse.ts` (puro, testado com dados fictícios) e `extract.ts` (servidor: texto do
 PDF com `unpdf`; Excel com senha decifrado com `node:crypto` + `cfb`, padrão
 ECMA-376 "agile", e lido com `fflate`). O formato é detectado pelo conteúdo.
@@ -354,3 +359,21 @@ ECMA-376 "agile", e lido com `fflate`). O formato é detectado pelo conteúdo.
   (`pdfLines` em `extract.ts`). Não remova esse cuidado.
 - Cartão reserva (`cards.reserve`): some da régua quando não tem fatura no mês
   e aparece depois dos principais em "Cartões hoje".
+
+## 11. Planejamento
+
+O planejamento (`/planejamento`) é a única fonte de renda, contas fixas e
+limites por categoria. Grupos fixos: Despesas fixas, Lazer, Compras e
+aquisições, Investimentos; seções livres (Casa, Bem estar…).
+
+- Cada linha é paga **no cartão** (o realizado é a soma dos gastos da
+  categoria nas faturas que vencem no mês; uma categoria só pode estar em uma
+  linha do cartão) ou **fora do cartão** (o realizado é o previsto, ou o valor
+  digitado naquele mês; vira lançamento "fixo" no painel).
+- O previsto vale a partir do mês em que foi digitado até a próxima mudança.
+  Remover uma linha encerra ela no mês anterior; os meses passados ficam como estavam.
+- Salário líquido = `incomes` (a partir do mês, ou só no mês para 13º/bônus).
+- Gastos no cartão em categorias sem linha aparecem em "No cartão, fora do planejamento".
+- O painel usa as linhas do cartão como limites do orçamento e as de fora como contas fixas.
+- Cadastro antigo (`fixed_expenses`, `budgets`): a página oferece "Trazer para o
+  planejamento", que cria as linhas e apaga os registros antigos.
