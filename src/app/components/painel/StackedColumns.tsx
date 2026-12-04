@@ -1,5 +1,5 @@
 import { brlCents, brlCompact, niceTicks } from "@/lib/finance/format";
-import styles from "../dashboard.module.css";
+import styles from "../../painel.module.css";
 import type { TipData } from "./TooltipLayer";
 
 export type Series = { key: string; label: string; color: string };
@@ -96,7 +96,9 @@ export function StackedColumns({ ariaLabel, xs, series, values, reference, label
               ...(reference ? [[null, reference.label, brlCents(reference.values[i] ?? 0)] as TipData["r"][number]] : []),
             ],
           };
-          const showLabel = i % labelEvery === 0 || pt.highlight;
+          // Rótulo destacado sempre aparece; os regulares somem se ficarem colados nele.
+          const hi = xs.findIndex((x) => x.highlight);
+          const showLabel = pt.highlight || (i % labelEvery === 0 && (hi < 0 || Math.abs(i - hi) >= Math.max(labelEvery, 2) / 2 + 0.5));
           return (
             <g key={pt.key}>
               {segments}

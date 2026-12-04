@@ -1,0 +1,20 @@
+.wrap {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 20px;
+}
+
+.box {
+  width: 100%;
+  max-width: 420px;
+  border-top: 4px solid var(--highlight);
+  padding-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.box h1 {
+  font-size: 30px;
+}

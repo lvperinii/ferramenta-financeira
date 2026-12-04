@@ -3,7 +3,7 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import styles from "../page.module.css";
+import styles from "../ui.module.css";
 
 // O react-pluggy-connect acessa `window` assim que é carregado, o que
 // derrubava o servidor (ReferenceError: window is not defined).
@@ -52,7 +52,7 @@ export function ConnectBank({ includeSandbox, connectionId, label = "Conectar ba
     setMessage(
       response.ok
         ? "Banco conectado! Os dados aparecem assim que a sincronização terminar."
-        : "O banco foi conectado, mas não consegui registrar. Tente atualizar a página.",
+        : "O banco foi conectado, mas o registro aqui falhou. Atualize a página para tentar de novo.",
     );
     router.refresh();
   }
@@ -62,7 +62,11 @@ export function ConnectBank({ includeSandbox, connectionId, label = "Conectar ba
       <button type="button" className={styles.button} onClick={abrir} disabled={loading}>
         {loading ? "Abrindo…" : label}
       </button>
-      {message && <p className={styles.muted}>{message}</p>}
+      {message && (
+        <p role="status" className={styles.muted}>
+          {message}
+        </p>
+      )}
       {token && (
         <PluggyConnect
           connectToken={token.accessToken}

@@ -1,0 +1,495 @@
+/*
+ * Painel do cartão. Cores de dados: paleta categórica validada (dataviz) contra
+ * as superfícies; só aparecem em marcas, nunca em texto.
+ */
+.root {
+  --s1: #2a78d6;
+  --s2: #eb6834;
+  --s3: #1baf7a;
+  --s4: #eda100;
+  --s5: #e87ba4;
+  --s6: #008300;
+  --s1-soft: #b7d3f6;
+  --c-fixed: #6250d6;
+  --c-inst: #eda100;
+  --c-single: #e87ba4;
+  --neutral: #a8afa6;
+  --track: #e3e7df;
+  --critical: #c23b3b;
+  --warning: #e0a100;
+}
+
+@media (prefers-color-scheme: dark) {
+  .root {
+    --s1: #3987e5;
+    --s2: #d95926;
+    --s3: #199e70;
+    --s4: #c98500;
+    --s5: #d55181;
+    --s6: #0ca30c;
+    --s1-soft: #1c3f6e;
+    --c-fixed: #9085e9;
+    --c-inst: #c98500;
+    --c-single: #d55181;
+    --neutral: #55606b;
+    --track: #212a34;
+    --critical: #ef6b6b;
+    --warning: #e0a84a;
+  }
+}
+
+/* Seletor de competência: o mês escolhido leva marca-texto */
+.months {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.months a,
+.months span {
+  padding: 5px 10px;
+  border-radius: 6px;
+  text-decoration: none;
+  color: var(--graphite);
+  font-family: var(--font-figures);
+  font-variant-numeric: tabular-nums;
+}
+
+.months a:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--rule) 60%, transparent);
+}
+
+.months .current {
+  background: var(--highlight);
+  color: var(--on-highlight);
+  font-weight: 600;
+}
+
+/* Régua do ciclo */
+.ruler {
+  display: block;
+  width: 100%;
+  min-width: 720px;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.rulerTick {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.rulerMonth {
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+
+.rulerMonthLabel {
+  fill: var(--graphite);
+  font-size: 12px;
+}
+
+.rulerToday {
+  fill: var(--highlight);
+}
+
+.rulerTodayLabel {
+  fill: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rulerLane {
+  fill: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.rulerTrack {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.rulerRing {
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+
+.rulerHollow {
+  fill: var(--paper);
+  stroke-width: 2;
+}
+
+.rulerAmount {
+  fill: var(--ink);
+  font-family: var(--font-figures);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rulerAmountMuted {
+  fill: var(--graphite);
+  font-family: var(--font-figures);
+  font-size: 12.5px;
+}
+
+.rulerMeta {
+  fill: var(--graphite);
+  font-size: 11.5px;
+}
+
+.rulerHit {
+  cursor: default;
+  outline: none;
+}
+
+.rulerHit:focus-visible circle,
+.rulerHit:focus-visible path {
+  stroke: var(--ink);
+}
+
+.rulerKey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  font-size: 13px;
+  color: var(--graphite);
+  margin: 8px 0 0;
+}
+
+/* Destaque: quanto sai no mês */
+.lead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 32px;
+  align-items: end;
+  padding: 24px 0 4px;
+}
+
+@media (max-width: 760px) {
+  .lead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.leadLabel {
+  color: var(--graphite);
+}
+
+.leadValue {
+  font-family: var(--font-figures);
+  font-weight: 600;
+  font-size: clamp(40px, 7vw, 64px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  margin: 6px 0 8px;
+}
+
+.cardBills {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  gap: 4px 18px;
+  font-size: 14px;
+  align-items: baseline;
+}
+
+.cardBills .amount {
+  text-align: right;
+  font-family: var(--font-figures);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* Linha de indicadores separados por réguas verticais */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  margin-top: 22px;
+  border-top: 1px solid var(--rule);
+}
+
+.stat {
+  padding: 14px 18px 4px 0;
+  min-width: 0;
+}
+
+.stat + .stat {
+  padding-left: 18px;
+  border-left: 1px solid var(--rule);
+}
+
+@media (max-width: 700px) {
+  .stat + .stat {
+    padding-left: 0;
+    border-left: none;
+  }
+}
+
+.statLabel {
+  font-size: 13px;
+  color: var(--graphite);
+}
+
+.statValue {
+  font-family: var(--font-figures);
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.25;
+}
+
+/* Medidores */
+.meter {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--track);
+}
+
+.meter > span {
+  height: 100%;
+}
+
+.meterThin {
+  height: 5px;
+  margin-top: 6px;
+}
+
+.segPast {
+  background: var(--s1-soft);
+}
+
+.segNow {
+  background: var(--s1);
+}
+
+.segWarn {
+  background: var(--warning);
+}
+
+.segBad {
+  background: var(--critical);
+}
+
+.meterList {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.meterRow {
+  display: grid;
+  grid-template-columns: minmax(100px, 170px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.meterRow .figures {
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--font-figures);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 560px) {
+  .meterRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .meterRow .meter {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+
+/* Cartões hoje: linhas, não caixinhas */
+.cardRow {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.3fr) repeat(3, minmax(110px, 1fr));
+  gap: 6px 20px;
+  align-items: start;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.cardRow:first-of-type {
+  border-top: 1px solid var(--rule-strong);
+}
+
+@media (max-width: 760px) {
+  .cardRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.cardName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.cardName > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kvLabel {
+  display: block;
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+
+.kvValue {
+  font-family: var(--font-figures);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 17px;
+}
+
+/* Legenda e gráficos (usados por StackedColumns e TooltipLayer) */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+  color: var(--graphite);
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  display: inline-block;
+}
+
+.lineKey {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  flex: none;
+  background: var(--graphite);
+}
+
+.chartScroll {
+  overflow-x: auto;
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--font-sans);
+}
+
+.chart text {
+  fill: var(--graphite);
+  font-size: 11px;
+}
+
+.chart .gridline {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.chart .baseline {
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+
+.chart .hit {
+  fill: transparent;
+  outline: none;
+}
+
+.chart .hit:hover {
+  fill: var(--ink);
+  fill-opacity: 0.05;
+}
+
+/* Foco do teclado: contorno visível no lugar do anel padrão (que o SVG não desenha bem) */
+.chart .hit:focus-visible {
+  fill: var(--highlight);
+  fill-opacity: 0.25;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.chart .refLine {
+  stroke: var(--ink);
+  stroke-width: 2;
+  fill: none;
+}
+
+.chart .refLabel {
+  fill: var(--ink);
+  font-weight: 600;
+}
+
+.chart .now {
+  fill: var(--ink);
+  font-weight: 600;
+}
+
+.tooltipHost {
+  position: relative;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+  min-width: 170px;
+  max-width: 280px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.16);
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.tooltip strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.tipRow {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.tipRow b {
+  font-family: var(--font-figures);
+  font-variant-numeric: tabular-nums;
+}
+
+.tipRow span:nth-child(2) {
+  color: var(--graphite);
+}
+
+.details {
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+.details summary {
+  cursor: pointer;
+  color: var(--graphite);
+}

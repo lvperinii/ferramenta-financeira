@@ -386,3 +386,43 @@
   padding: 18px 0;
   color: var(--graphite);
 }
+
+.actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+}
+
+/* Linha de banco em Conexões: empilha no celular */
+.bankRow {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(200px, 1fr) auto;
+  gap: 10px 24px;
+  align-items: start;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.bankRow:first-child {
+  border-top: 1px solid var(--rule-strong);
+}
+
+.bankActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+@media (max-width: 760px) {
+  .bankRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bankActions {
+    justify-content: flex-start;
+  }
+}
