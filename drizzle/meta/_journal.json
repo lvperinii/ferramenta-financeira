@@ -29,6 +29,13 @@
       "when": 1796405579345,
       "tag": "0003_coleta_pluggy",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796413885722,
+      "tag": "0004_faturas_importadas",
+      "breakpoints": true
     }
   ]
 }

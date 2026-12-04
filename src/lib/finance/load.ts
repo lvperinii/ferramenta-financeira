@@ -8,8 +8,10 @@ import {
   categories,
   categoryRules,
   connections,
+  billImports,
   creditCardBills,
   fixedExpenses,
+  importedTransactions,
   incomes,
   transactions,
 } from "@/db/schema";
@@ -87,6 +89,10 @@ export type CardInfo = {
   /** Posição fixa na paleta (ordem de cadastro): a cor acompanha o cartão. */
   colorSlot: number;
   bank: string | null;
+  /** Cartão reserva: fica discreto no painel quando não tem fatura no mês. */
+  reserve: boolean;
+  /** Dados vêm de faturas importadas por arquivo. */
+  imported: boolean;
   creditLimitCents: number | null;
   /** Saldo informado pela Pluggy para a conta do cartão (valor usado do limite). */
   usedCents: number | null;
@@ -129,9 +135,7 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
   for (const a of creditAccounts) {
     if (!cardByAccount.has(a.id)) warnings.push(`O cartão "${a.name}" ainda não tem fechamento/vencimento cadastrados (Configurações).`);
   }
-  for (const c of myCards) {
-    if (!c.accountId) warnings.push(`O cartão "${c.name}" não está ligado a nenhuma conta da Pluggy.`);
-  }
+
 
   const rules: CategoryRule[] = (
     await db
@@ -192,6 +196,51 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
         category: categorize(r.description, r.pluggyCategory, rules, r.manualCategory),
       };
     });
+  }
+
+  // Faturas importadas por arquivo (cartões sem Open Finance).
+  const sinceImported = `${addMonths(currentMonth, -13)}-01`;
+  const importedRows = await db
+    .select({
+      id: importedTransactions.id,
+      cardId: importedTransactions.cardId,
+      dueDate: importedTransactions.dueDate,
+      purchaseDate: importedTransactions.purchaseDate,
+      description: importedTransactions.description,
+      amount: importedTransactions.amount,
+      installmentNumber: importedTransactions.installmentNumber,
+      totalInstallments: importedTransactions.totalInstallments,
+      bankCategory: importedTransactions.bankCategory,
+      manualCategory: categories.name,
+    })
+    .from(importedTransactions)
+    .leftJoin(categories, and(eq(importedTransactions.categoryId, categories.id), eq(categories.userId, userId)))
+    .where(and(eq(importedTransactions.userId, userId), gte(importedTransactions.dueDate, sinceImported)));
+  for (const r of importedRows) {
+    cardTxs.push({
+      id: `imp:${r.id}`,
+      cardId: r.cardId,
+      date: r.purchaseDate,
+      purchaseDate: r.purchaseDate,
+      description: r.description,
+      amountCents: parseCents(r.amount),
+      installmentNumber: r.installmentNumber,
+      totalInstallments: r.totalInstallments,
+      // A fatura de origem é conhecida: a competência é o vencimento dela.
+      billDueDate: r.dueDate,
+      category: categorize(r.description, r.bankCategory, rules, r.manualCategory),
+    });
+  }
+  const importedBills = await db
+    .select({ cardId: billImports.cardId, dueDate: billImports.dueDate, total: billImports.totalAmount })
+    .from(billImports)
+    .where(eq(billImports.userId, userId))
+    .orderBy(billImports.createdAt);
+  const cardsWithImports = new Set(importedBills.map((b) => b.cardId));
+  for (const c of myCards) {
+    if (!c.accountId && !c.reserve && !cardsWithImports.has(c.id)) {
+      warnings.push(`O cartão "${c.name}" não está ligado a nenhuma conta da Pluggy nem tem faturas importadas.`);
+    }
   }
 
   const cardRules: CardRules[] = myCards.map((c) => ({
@@ -265,6 +314,12 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
       billTotals.set(cardId, m);
     }
   }
+  for (const b of importedBills) {
+    if (b.total === null) continue;
+    const m = billTotals.get(b.cardId) ?? new Map<string, number>();
+    m.set(monthOf(b.dueDate), Math.abs(parseCents(b.total)));
+    billTotals.set(b.cardId, m);
+  }
   const conns = await db
     .select({ at: connections.pluggyUpdatedAt })
     .from(connections)
@@ -284,6 +339,8 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
         {
           colorSlot: i,
           bank: c.bank,
+          reserve: c.reserve,
+          imported: cardsWithImports.has(c.id),
           creditLimitCents: acc?.creditLimit ? parseCents(acc.creditLimit) : null,
           usedCents: acc ? Math.abs(parseCents(acc.balance)) : null,
         },

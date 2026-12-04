@@ -178,10 +178,73 @@ export const cards = pgTable(
     installmentDateMode: text("installment_date_mode").notNull().default("purchase"), // purchase | posting
     // Sinal das compras enviado pelo banco: auto | normal | inverted
     signMode: text("sign_mode").notNull().default("auto"),
+    // Cartão reserva: usado de vez em quando; fica discreto no painel quando parado.
+    reserve: boolean("reserve").notNull().default(false),
     rewards: text("rewards"),
     createdAt,
   },
   (t) => [index("cards_user_idx").on(t.userId), uniqueIndex("cards_account_uq").on(t.accountId)],
+);
+
+/**
+ * Faturas fechadas importadas por arquivo (cartões sem Open Finance).
+ * O arquivo em si nunca é guardado: só o hash (para recusar reenvio idêntico)
+ * e o resultado da leitura.
+ */
+export const billImports = pgTable(
+  "bill_imports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    issuer: text("issuer").notNull(), // c6 | mercadopago
+    dueDate: date("due_date").notNull(),
+    closingDate: date("closing_date"),
+    totalAmount: money("total_amount"),
+    fileName: text("file_name").notNull(),
+    fileHash: text("file_hash").notNull(),
+    rowsInserted: integer("rows_inserted").notNull(),
+    rowsSkipped: integer("rows_skipped").notNull(),
+    createdAt,
+  },
+  (t) => [uniqueIndex("bill_imports_user_hash_uq").on(t.userId, t.fileHash), index("bill_imports_card_idx").on(t.cardId)],
+);
+
+/**
+ * Lançamentos vindos de faturas importadas. `dedupe_key` (único por usuário)
+ * impede que a mesma compra/parcela entre duas vezes, mesmo de arquivos
+ * diferentes. Valor com sinal como em `transactions`: negativo = gasto.
+ */
+export const importedTransactions = pgTable(
+  "imported_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    importId: uuid("import_id")
+      .notNull()
+      .references(() => billImports.id, { onDelete: "cascade" }),
+    dueDate: date("due_date").notNull(),
+    purchaseDate: date("purchase_date").notNull(),
+    description: text("description").notNull(),
+    amount: money("amount").notNull(),
+    installmentNumber: integer("installment_number"),
+    totalInstallments: integer("total_installments"),
+    cardFinal: text("card_final"),
+    bankCategory: text("bank_category"),
+    categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+    dedupeKey: text("dedupe_key").notNull(),
+    createdAt,
+  },
+  (t) => [uniqueIndex("imported_transactions_user_key_uq").on(t.userId, t.dedupeKey), index("imported_transactions_card_due_idx").on(t.cardId, t.dueDate)],
 );
 
 /** Contas fixas pagas fora do cartão. Meses no formato primeiro dia do mês. */
