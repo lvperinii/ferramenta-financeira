@@ -8,6 +8,7 @@ import {
   addDays,
   addMonths,
   billsByCard,
+  cardTotalsForMonth,
   cardsToday,
   cycleProgress,
   dailySpend,
@@ -16,6 +17,7 @@ import {
   monthSummary,
   outlook,
   purchasesBetween,
+  withBillTotals,
 } from "@/lib/finance/core";
 import { brlCents, dayLabel, monthLabel, monthShortLabel, percentLabel } from "@/lib/finance/format";
 import { type FinanceData, loadFinance } from "@/lib/finance/load";
@@ -29,6 +31,8 @@ import s from "./dashboard.module.css";
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
 const SLOTS = 6;
+const stampFmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" });
+const stamp = (d: Date) => stampFmt.format(d);
 const NEUTRAL = "var(--neutral)";
 
 /** A cor acompanha o cartão (ordem de cadastro), nunca a posição num ranking. */
@@ -70,9 +74,15 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
   const month = typeof requested === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : current;
   const cardById = new Map<string, CardRules>(data.cards.map((c) => [c.id, c]));
 
-  const summary = monthSummary(data.entries, month, data.incomeFor(month), data.budgetsFor(month));
+  const cardIds = data.cards.map((c) => c.id);
+  const rawSummary = monthSummary(data.entries, month, data.incomeFor(month), data.budgetsFor(month));
+  // Fatura fechada pelo banco: o total oficial substitui a soma dos lançamentos.
+  const cardTotals = cardTotalsForMonth(rawSummary, cardIds, data.billTotals);
+  const summary = withBillTotals(rawSummary, cardTotals);
+  const mismatched = cardTotals.filter((t) => t.billCents !== null && Math.abs(t.billCents - t.computedCents) >= 100);
   const committedPct = summary.incomeCents > 0 ? Math.round((1000 * summary.totalCents) / summary.incomeCents) / 10 : null;
-  const nextSummary = monthSummary(data.entries, addMonths(month, 1), 0, new Map());
+  const rawNext = monthSummary(data.entries, addMonths(month, 1), 0, new Map());
+  const nextSummary = withBillTotals(rawNext, cardTotalsForMonth(rawNext, cardIds, data.billTotals));
 
   const horizon = 12;
   const bills = billsByCard(data.entries, month, horizon);
@@ -109,6 +119,11 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
           <div>
             <h1>Painel do cartão</h1>
             <p className={s.sub}>Competência = mês em que a fatura vence. Hoje: {dayLabel(data.today)}.</p>
+            <p className={s.sub}>
+              {data.dataAsOf.newest
+                ? `Dados coletados dos bancos pela Pluggy até ${stamp(data.dataAsOf.newest)}${data.dataAsOf.oldest && data.dataAsOf.oldest.getTime() !== data.dataAsOf.newest.getTime() ? ` (o banco mais desatualizado: ${stamp(data.dataAsOf.oldest)})` : ""}.`
+                : "Data da última coleta da Pluggy ainda desconhecida: clique em Sincronizar agora em cada banco."}
+            </p>
           </div>
           <nav className={s.filters} aria-label="Competência">
             <Link href={`/orcamento?mes=${addMonths(month, -1)}`} aria-label="Mês anterior">
@@ -137,17 +152,28 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
             </div>
             <div className={s.heroCards}>
               {data.cards.map((c) => {
-                const v = summary.byCard.find((b) => b.cardId === c.id);
-                const total = (v?.postedCents ?? 0) + (v?.projectedCents ?? 0);
+                const t = cardTotals.find((x) => x.cardId === c.id);
                 return (
                   <div key={c.id} className={s.heroCardRow}>
                     <Swatch color={cardColor(data, c.id)} />
-                    <span>{c.name}</span>
+                    <span>
+                      {c.name}
+                      {t?.billCents !== null && t?.billCents !== undefined && <span className={s.muted}> (fatura fechada)</span>}
+                    </span>
                     <span className={s.muted}>vence {dayLabel(dueDateInMonth(month, c))}</span>
-                    <b className={s.num}>{brlCents(total)}</b>
+                    <b className={s.num}>{brlCents(t?.totalCents ?? 0)}</b>
                   </div>
                 );
               })}
+            </div>
+            {mismatched.length > 0 && (
+              <p className={s.muted} style={{ marginTop: 10 }}>
+                Valor oficial da fatura fechada, vindo do banco. Os lançamentos importados somam outro valor em{" "}
+                {mismatched.map((t) => `${data.cardNames.get(t.cardId)} (${brlCents(t.computedCents)})`).join(", ")}: veja os maiores créditos em
+                Configurações → Diagnóstico.
+              </p>
+            )}
+            <div>
             </div>
           </section>
 
@@ -192,7 +218,7 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
               ariaLabel="Faturas por cartão nos próximos 12 meses"
               xs={monthXs}
               series={cardSeries}
-              values={bills.map((b) => data.cards.map((c) => { const v = b.byCard.get(c.id); return (v?.postedCents ?? 0) + (v?.projectedCents ?? 0); }))}
+              values={bills.map((b) => data.cards.map((c) => data.billTotals.get(c.id)?.get(b.month) ?? (b.byCard.get(c.id)?.postedCents ?? 0) + (b.byCard.get(c.id)?.projectedCents ?? 0)))}
               reference={{ label: "Renda − fixas", values: ahead.map((a) => a.incomeCents - a.fixedCents) }}
             />
             <details className={s.details}>
@@ -212,7 +238,7 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
                     {bills.map((b) => (
                       <tr key={b.month}>
                         <td>{monthLabel(b.month)}</td>
-                        {data.cards.map((c) => { const v = b.byCard.get(c.id); return <td key={c.id} className={s.num}>{brlCents((v?.postedCents ?? 0) + (v?.projectedCents ?? 0))}</td>; })}
+                        {data.cards.map((c) => { const v = b.byCard.get(c.id); return <td key={c.id} className={s.num}>{brlCents(data.billTotals.get(c.id)?.get(b.month) ?? (v?.postedCents ?? 0) + (v?.projectedCents ?? 0))}</td>; })}
                         <td className={s.num}>{brlCents(b.totalCents)}</td>
                       </tr>
                     ))}

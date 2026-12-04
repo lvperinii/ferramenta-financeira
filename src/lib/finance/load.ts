@@ -93,6 +93,10 @@ export type CardInfo = {
 
 export type FinanceData = {
   today: string;
+  /** Total oficial das faturas fechadas: cartão -> competência -> centavos. */
+  billTotals: Map<string, Map<string, number>>;
+  /** Coleta mais antiga e mais recente feita pela Pluggy entre as conexões. */
+  dataAsOf: { oldest: Date | null; newest: Date | null };
   cardInfo: Map<string, CardInfo>;
   entries: Entry[];
   cards: CardRules[];
@@ -236,6 +240,31 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
     budgetsByCategory.set(b.category, list);
   }
 
+  const billTotals = new Map<string, Map<string, number>>();
+  if (linkedAccountIds.length > 0) {
+    const billRows = await db
+      .select({ accountId: creditCardBills.accountId, dueDate: creditCardBills.dueDate, total: creditCardBills.totalAmount })
+      .from(creditCardBills)
+      .where(inArray(creditCardBills.accountId, linkedAccountIds))
+      .orderBy(creditCardBills.updatedAt);
+    for (const b of billRows) {
+      const cardId = cardByAccount.get(b.accountId);
+      if (!cardId || b.total === null) continue;
+      const m = billTotals.get(cardId) ?? new Map<string, number>();
+      m.set(monthOf(b.dueDate), Math.abs(parseCents(b.total)));
+      billTotals.set(cardId, m);
+    }
+  }
+  const conns = await db
+    .select({ at: connections.pluggyUpdatedAt })
+    .from(connections)
+    .where(eq(connections.userId, userId));
+  const stamps = conns.map((c) => c.at).filter((d): d is Date => d instanceof Date);
+  const dataAsOf = {
+    oldest: stamps.length ? new Date(Math.min(...stamps.map((d) => d.getTime()))) : null,
+    newest: stamps.length ? new Date(Math.max(...stamps.map((d) => d.getTime()))) : null,
+  };
+
   const accountById = new Map(creditAccounts.map((a) => [a.id, a]));
   const cardInfo = new Map<string, CardInfo>(
     myCards.map((c, i) => {
@@ -254,6 +283,8 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
 
   return {
     today,
+    billTotals,
+    dataAsOf,
     cardInfo,
     entries: [...real, ...projectInstallments(real), ...fixed],
     cards: cardRules,

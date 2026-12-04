@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { and, count, desc, eq, isNotNull, max, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNotNull, max, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { accounts, budgets, cards, categories, categoryRules, connections, creditCardBills, fixedExpenses, incomes, transactions } from "@/db/schema";
-import { monthOf, parseCents } from "@/lib/finance/core";
-import { brlCents, monthLabel } from "@/lib/finance/format";
+import { addDays, invertsTransaction, isBillPayment, monthOf, parseCents } from "@/lib/finance/core";
+import { brlCents, dayLabel, monthLabel } from "@/lib/finance/format";
 import { cardSignInversion, todaySaoPaulo } from "@/lib/finance/load";
 import { getSessionEmail } from "@/lib/session";
 import { getOrCreateUserId } from "@/lib/users";
@@ -184,6 +184,31 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
   const inverted = await cardSignInversion(userId);
   const cardByAccount = new Map(myCards.filter((c) => c.accountId).map((c) => [c.accountId, c.name]));
   const productLabel: Record<string, string> = { creditCards: "cartões", transactions: "transações" };
+
+  // Maiores créditos (estornos ou pagamentos) por cartão nos últimos 90 dias,
+  // já com a correção de sinal: mostra o que o app ignora e o que desconta.
+  const creditRows = await db
+    .select({
+      accountId: transactions.accountId,
+      date: transactions.date,
+      description: transactions.description,
+      amount: transactions.amount,
+      totalInstallments: transactions.totalInstallments,
+    })
+    .from(transactions)
+    .innerJoin(accounts, eq(transactions.accountId, accounts.id))
+    .innerJoin(connections, eq(accounts.connectionId, connections.id))
+    .where(and(eq(connections.userId, userId), eq(accounts.type, "CREDIT"), gte(transactions.date, addDays(todaySaoPaulo(), -90))));
+  const creditsByAccount = new Map<string, { date: string; description: string; cents: number; payment: boolean }[]>();
+  for (const r of creditRows) {
+    const raw = parseCents(r.amount);
+    const cents = invertsTransaction(inverted.get(r.accountId), r.totalInstallments) ? -raw : raw;
+    if (cents <= 0) continue; // positivo depois da correção = crédito no cartão
+    const list = creditsByAccount.get(r.accountId) ?? [];
+    list.push({ date: r.date, description: r.description, cents, payment: isBillPayment(r.description) });
+    creditsByAccount.set(r.accountId, list);
+  }
+  for (const list of creditsByAccount.values()) list.sort((a, b) => b.cents - a.cents);
 
   return (
     <>
@@ -441,6 +466,33 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
                   ))}
                 </tbody>
               </table>
+              {accs
+                .filter((a) => a.type === "CREDIT" && (creditsByAccount.get(a.id)?.length ?? 0) > 0)
+                .map((a) => (
+                  <details key={a.id} style={{ marginTop: 8 }}>
+                    <summary className={styles.muted}>Maiores créditos de {a.name} nos últimos 90 dias</summary>
+                    <table className={styles.table}>
+                      <thead>
+                        <tr>
+                          <th>Data</th>
+                          <th>Descrição</th>
+                          <th className={styles.num}>Valor</th>
+                          <th>Como o app trata</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(creditsByAccount.get(a.id) ?? []).slice(0, 6).map((c, i) => (
+                          <tr key={`${c.date}-${i}`}>
+                            <td>{dayLabel(c.date)}</td>
+                            <td>{c.description}</td>
+                            <td className={styles.num}>{brlCents(c.cents)}</td>
+                            <td>{c.payment ? "pagamento de fatura (ignorado)" : "estorno (desconta do gasto)"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </details>
+                ))}
             </div>
           );
         })}
