@@ -95,12 +95,24 @@ function GroupLines({ group, month, sections }: { group: PlanGroupView; month: s
         <span />
       </div>
       {group.sections.map((sec) => (
-        <div key={sec.name}>
-          <div className={p.sectionName}>
-            <span>{sec.name}</span>
-            <span className={p.fig}>
-              {brlCents(sec.plannedCents)} previsto · {brlCents(sec.actualCents)} realizado
+        <div key={sec.name} className={p.block} role="group" aria-label={`Seção ${sec.name}`}>
+          <div className={p.blockHead}>
+            <span className={p.blockName}>
+              {sec.name}
+              <span className={p.count}>
+                {sec.rows.length} {sec.rows.length === 1 ? "linha" : "linhas"}
+              </span>
             </span>
+            <span className={p.fig} data-label="Previsto">
+              {brlCents(sec.plannedCents)}
+            </span>
+            <span className={p.fig} data-label="Realizado">
+              {brlCents(sec.actualCents)}
+            </span>
+            <span className={p.fig} data-label="Diferença">
+              <Diff planned={sec.plannedCents} actual={sec.actualCents} />
+            </span>
+            <span />
           </div>
           {sec.rows.map((r) => (
             <details key={r.line.id} id={`linha-${r.line.id}`} className={p.item}>
@@ -359,17 +371,37 @@ async function Planejamento({ searchParams }: { searchParams: SearchParams }) {
       {view.groups
         .filter((g) => g.sections.length > 0)
         .map((g) => (
-          <section key={g.key} className={ui.section} aria-labelledby={`g-${g.key}`}>
-            <div className={ui.sectionHead}>
-              <h2 id={`g-${g.key}`}>
-                <span className={`${p.swatch} ${p[`g-${g.key}`]}`} aria-hidden="true" />
-                {g.label}
-              </h2>
-              <p className={ui.note}>
-                {brlCents(g.plannedCents)} previsto{g.incomePercent !== null ? ` (${g.incomePercent.toLocaleString("pt-BR")}% do salário)` : ""} ·{" "}
-                {brlCents(g.actualCents)} realizado
-              </p>
-            </div>
+          <section key={g.key} className={`${p.group} ${p[`g-${g.key}`]}`} aria-labelledby={`g-${g.key}`}>
+            <header className={p.groupHead}>
+              <h2 id={`g-${g.key}`}>{g.label}</h2>
+              <dl className={p.groupStats}>
+                <div>
+                  <dt>Previsto</dt>
+                  <dd>{brlCents(g.plannedCents)}</dd>
+                </div>
+                <div>
+                  <dt>Do salário</dt>
+                  <dd>{g.incomePercent === null ? "—" : `${g.incomePercent.toLocaleString("pt-BR")}%`}</dd>
+                </div>
+                <div>
+                  <dt>Realizado</dt>
+                  <dd>{brlCents(g.actualCents)}</dd>
+                </div>
+                <div>
+                  <dt>Diferença</dt>
+                  <dd>
+                    <Diff planned={g.plannedCents} actual={g.actualCents} />
+                  </dd>
+                </div>
+              </dl>
+              <div
+                className={p.groupMeter}
+                role="img"
+                aria-label={`Realizado ${brlCents(g.actualCents)} de ${brlCents(g.plannedCents)} previstos`}
+              >
+                <span style={{ width: `${g.plannedCents > 0 ? Math.min(100, (100 * Math.max(g.actualCents, 0)) / g.plannedCents) : 0}%` }} />
+              </div>
+            </header>
             <GroupLines group={g} month={month} sections={sections} />
           </section>
         ))}
