@@ -209,7 +209,7 @@ dinheiro sai), não pelo mês da compra — o dono usa o prazo do cartão de pro
   categórica validada com o validador da skill dataviz contra as superfícies do
   app nos dois temas; cada gráfico tem legenda, tooltip e "Ver tabela". A cor de
   cada cartão segue a ordem de cadastro, nunca a posição num ranking.
-- Páginas: `/orcamento` (painel) e `/configuracoes` (cartões, renda, contas fixas,
+- Páginas: `/` (painel), `/conexoes` e `/configuracoes` (cartões, renda, contas fixas,
   limites, regras); Server Actions em `app/configuracoes/actions.ts` conferem a
   sessão, validam com zod e filtram toda escrita pelo usuário.
 
