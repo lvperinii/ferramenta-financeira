@@ -22,6 +22,8 @@ import {
   projectInstallments,
   purchasesBetween,
   resolveInversion,
+  cardSignFor,
+  invertsTransaction,
   valueForMonth,
 } from "../src/lib/finance/core.ts";
 
@@ -271,5 +273,20 @@ describe("sinal do cartão", () => {
     ].map((t) => ({ ...t, amountCents: -t.amountCents }));
     const e = cardEntries(inverted, cards);
     assert.deepEqual(e.map((x) => [x.id, x.cents]), [["c", 20000], ["r", -5000]]);
+  });
+});
+
+describe("sinal por tipo de lançamento (caso Bradesco)", () => {
+  it("à vista invertido, parcelas normais", () => {
+    const s = cardSignFor("auto", { singlePositive: 30, singleNegative: 2, installmentPositive: 1, installmentNegative: 60 });
+    assert.deepEqual(s, { single: true, installment: false });
+    assert.equal(invertsTransaction(s, null), true);
+    assert.equal(invertsTransaction(s, 1), true);
+    assert.equal(invertsTransaction(s, 10), false);
+    assert.equal(invertsTransaction(undefined, null), false);
+  });
+  it("ajuste manual vale para os dois grupos", () => {
+    assert.deepEqual(cardSignFor("inverted", { singlePositive: 0, singleNegative: 9, installmentPositive: 0, installmentNegative: 9 }), { single: true, installment: true });
+    assert.deepEqual(cardSignFor("normal", { singlePositive: 9, singleNegative: 0, installmentPositive: 9, installmentNegative: 0 }), { single: false, installment: false });
   });
 });

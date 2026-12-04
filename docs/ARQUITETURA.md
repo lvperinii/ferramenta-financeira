@@ -183,7 +183,9 @@ dinheiro sai), não pelo mês da compra — o dono usa o prazo do cartão de pro
   ignorados; outros créditos contam como estorno.
 - Sinal por banco: há bancos que mandam as compras do cartão como CREDIT. Por
   conta de cartão, se a maioria dos lançamentos (fora pagamentos) vier com sinal
-  de entrada, o app inverte (`cardSignInversion`); o cartão tem ajuste manual
+  de entrada, o app inverte (`cardSignInversion`). A maioria é avaliada
+  **separadamente para compras à vista e para parcelas**: o Bradesco manda os
+  dois grupos com sinais opostos; o cartão tem ajuste manual
   (`sign_mode`: auto/normal/inverted). Na página inicial, compras de cartão
   aparecem positivas e estornos negativos.
 - Categoria: escolha manual → regra por trecho da descrição → regra por categoria
