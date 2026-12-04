@@ -36,6 +36,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  experimental: {
+    // Faturas em PDF/Excel enviadas pela tela de importação (até 4 MB + folga do formulário).
+    serverActions: { bodySizeLimit: "5mb" },
+  },
   async redirects() {
     // O painel virou a página inicial; links antigos continuam funcionando (a query string é mantida).
     return [{ source: "/orcamento", destination: "/", permanent: false }];

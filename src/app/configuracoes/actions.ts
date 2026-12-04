@@ -83,6 +83,7 @@ const cardSchema = z.object({
   closingDayGoesTo: z.enum(["next", "current"]),
   installmentDateMode: z.enum(["purchase", "posting"]),
   signMode: z.enum(["auto", "normal", "inverted"]),
+  reserve: z.literal("on").optional(),
   rewards: optionalText(120),
 });
 
@@ -115,6 +116,7 @@ export async function salvarCartao(formData: FormData): Promise<void> {
     closingDayGoesTo: v.closingDayGoesTo,
     installmentDateMode: v.installmentDateMode,
     signMode: v.signMode,
+    reserve: v.reserve === "on",
     rewards: v.rewards,
   };
   try {

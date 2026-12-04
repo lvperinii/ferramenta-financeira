@@ -89,10 +89,16 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
   const billValue = (cardId: string, m: string, posted: number, projected: number) => data.billTotals.get(cardId)?.get(m) ?? posted + projected;
 
   // Régua: só a fatura que vence no mês corrente, com o mesmo valor da tabela do mês.
-  const timelines = rulerLanes(cardTimelines(data.cards, data.entries, data.today), current, data.billTotals).map((t) => ({ ...t, color: cardColor(data, t.cardId) }));
+  const timelines = rulerLanes(cardTimelines(data.cards, data.entries, data.today), current, data.billTotals)
+    // Cartão reserva parado não ocupa espaço na régua.
+    .filter((t) => !data.cardInfo.get(t.cardId)?.reserve || (t.monthBill !== null && t.monthBill.cents !== 0))
+    .map((t) => ({ ...t, color: cardColor(data, t.cardId) }));
   const days = dailySpend(data.entries, addDays(data.today, -29), data.today);
   const daysTotal = days.reduce((a, d) => a + d.cents, 0);
-  const today = cardsToday(data.cards, data.entries, data.today);
+  // Cartões reserva vêm depois dos principais (cada grupo, do maior prazo para o menor).
+  const allToday = cardsToday(data.cards, data.entries, data.today);
+  const today = [...allToday.filter((c) => !data.cardInfo.get(c.cardId)?.reserve), ...allToday.filter((c) => data.cardInfo.get(c.cardId)?.reserve)];
+  const mainCount = allToday.filter((c) => !data.cardInfo.get(c.cardId)?.reserve).length;
   const installments = activeInstallments(data.entries, month);
   const installmentsMonthly = installments.reduce((a, i) => a + i.installmentCents, 0);
   const installmentsRemaining = installments.reduce((a, i) => a + i.remainingCents, 0);
@@ -390,7 +396,9 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
                     <span>{c.name}</span>
                   </div>
                   <div style={{ marginTop: 4 }}>
-                    {i === 0 && today.length > 1 && <span className={ui.badge}>Melhor para comprar hoje</span>}{" "}
+                    {i === 0 && mainCount > 1 && <span className={ui.badge}>Melhor para comprar hoje</span>}
+                    {data.cardInfo.get(c.cardId)?.reserve && <span className={ui.badgeQuiet}>reserva</span>}
+                    {data.cardInfo.get(c.cardId)?.imported && <span className={ui.badgeQuiet}>faturas importadas</span>}{" "}
                     {c.rewards && <span className={`${ui.muted} ${ui.small}`}>{c.rewards}</span>}
                   </div>
                 </div>

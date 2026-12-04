@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { and, count, desc, eq, gte, isNotNull, max, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { accounts, budgets, cards, categories, categoryRules, connections, creditCardBills, fixedExpenses, incomes, transactions } from "@/db/schema";
+import { accounts, billImports, budgets, cards, categories, categoryRules, connections, creditCardBills, fixedExpenses, incomes, transactions } from "@/db/schema";
 import { addDays, invertsTransaction, isBillPayment, matchesBillTotal, monthOf, parseCents } from "@/lib/finance/core";
 import { brlCents, dayLabel, monthLabel } from "@/lib/finance/format";
 import { cardSignInversion, todaySaoPaulo } from "@/lib/finance/load";
@@ -26,6 +26,7 @@ import {
   salvarRegra,
   salvarRenda,
 } from "./actions";
+import { importarFatura, removerImportacao } from "./importar";
 
 function signLabel(sign: { single: boolean; installment: boolean } | undefined): string {
   if (!sign || (!sign.single && !sign.installment)) return "normal";
@@ -40,6 +41,7 @@ const stampFmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-di
 
 const SECTIONS = [
   { id: "cartoes", label: "Cartões" },
+  { id: "importar", label: "Importar fatura" },
   { id: "renda", label: "Renda" },
   { id: "fixas", label: "Contas fixas" },
   { id: "orcamento", label: "Orçamento" },
@@ -95,6 +97,9 @@ function CardForm({ card, creditAccounts }: { card?: CardRow; creditAccounts: { 
       <label>
         Pontos ou cashback
         <input name="rewards" maxLength={120} defaultValue={card?.rewards ?? ""} placeholder="Ex.: 2,2 pontos por dólar…" />
+      </label>
+      <label className={ui.check}>
+        <input name="reserve" type="checkbox" defaultChecked={card?.reserve ?? false} /> Cartão reserva (uso de vez em quando)
       </label>
       <details className={c.advanced}>
         <summary>Ajustes finos (só se os valores não baterem com a fatura)</summary>
@@ -245,6 +250,31 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
   for (const list of creditsByAccount.values()) list.sort((a, b) => b.cents - a.cents);
 
   const linkedName = (accountId: string | null) => creditAccounts.find((a) => a.id === accountId)?.name;
+  const imports = await db
+    .select({
+      id: billImports.id,
+      cardId: billImports.cardId,
+      issuer: billImports.issuer,
+      dueDate: billImports.dueDate,
+      total: billImports.totalAmount,
+      fileName: billImports.fileName,
+      inserted: billImports.rowsInserted,
+      skipped: billImports.rowsSkipped,
+      createdAt: billImports.createdAt,
+    })
+    .from(billImports)
+    .where(eq(billImports.userId, userId))
+    .orderBy(desc(billImports.dueDate), desc(billImports.createdAt));
+  const sp = await searchParams;
+  const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : null);
+  const importMsg = one("importado") === "0"
+    ? `Nada novo nesta fatura: os ${one("ignorado")} lançamentos já estavam no sistema.`
+    : one("importado")
+    ? `Fatura de vencimento ${dayLabel(one("vencimento") ?? "")} importada: ${one("importado")} lançamentos novos${Number(one("ignorado")) > 0 ? `, ${one("ignorado")} já existiam e foram ignorados` : ""}.`
+    : one("removido")
+      ? "Importação desfeita: a fatura e os lançamentos dela foram removidos."
+      : null;
+  const cardName = (id: string) => myCards.find((x) => x.id === id)?.name ?? "Cartão";
 
   return (
     <>
@@ -282,8 +312,14 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
                   <div>
                     <strong>{card.name}</strong>
                     <span className={ui.cellSub}>
-                      Fecha dia {card.closingDay} e vence dia {card.dueDay}.{" "}
-                      {card.accountId ? `Ligado a ${linkedName(card.accountId) ?? "uma conta do banco"}.` : <span className={ui.warn}>Ainda não ligado a uma conta do banco.</span>}
+                      Fecha dia {card.closingDay} e vence dia {card.dueDay}.{card.reserve ? " Cartão reserva." : ""}{" "}
+                      {card.accountId ? (
+                        `Ligado a ${linkedName(card.accountId) ?? "uma conta do banco"}.`
+                      ) : imports.some((i) => i.cardId === card.id) ? (
+                        "Faturas importadas por arquivo."
+                      ) : (
+                        <span className={ui.warn}>Sem conexão com o banco: importe as faturas abaixo.</span>
+                      )}
                     </span>
                   </div>
                   <Remove action={removerCartao} id={card.id} what={`o cartão ${card.name}`} />
@@ -298,6 +334,97 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
               <summary>Adicionar cartão</summary>
               <CardForm creditAccounts={creditAccounts} />
             </details>
+          </section>
+
+          <section id="importar" className={c.block} aria-labelledby="h-importar">
+            <div className={ui.sectionHead}>
+              <h2 id="h-importar">Importar fatura fechada</h2>
+              <p className={ui.note}>Para cartões sem conexão com o banco. Hoje: Mercado Pago (PDF) e C6 (Excel).</p>
+            </div>
+            {importMsg && (
+              <p className={ui.callout} role="status">
+                {importMsg}
+              </p>
+            )}
+            {one("aviso") && (
+              <p className={ui.callout} role="status">
+                {one("aviso")}
+              </p>
+            )}
+            {one("erroImportacao") && (
+              <p className={`${ui.callout} ${ui.calloutError}`} role="alert">
+                {one("erroImportacao")}
+              </p>
+            )}
+            {myCards.length === 0 ? (
+              <p className={ui.empty}>Cadastre o cartão primeiro, em Cartões, e depois importe a fatura dele.</p>
+            ) : (
+              <form action={importarFatura} className={`${ui.form} ${c.inlineForm}`} autoComplete="off">
+                <label>
+                  Cartão
+                  <select name="cardId" required defaultValue="">
+                    <option value="" disabled>
+                      Escolha o cartão…
+                    </option>
+                    {myCards.map((card) => (
+                      <option key={card.id} value={card.id}>
+                        {card.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Arquivo da fatura
+                  <input name="file" type="file" required accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                </label>
+                <label>
+                  Senha do arquivo (se tiver)
+                  <input name="password" type="password" autoComplete="off" spellCheck={false} placeholder="Só para Excel com senha…" />
+                </label>
+                <div>
+                  <SubmitButton label="Importar fatura" pendingLabel="Importando…" />
+                </div>
+              </form>
+            )}
+            <p className={ui.note} style={{ marginTop: 10 }}>
+              Pode importar a mesma fatura de novo sem medo: lançamentos que já existem são ignorados, e as parcelas novas de cada mês entram sozinhas. O arquivo e a senha não são guardados.
+            </p>
+            {imports.length > 0 && (
+              <div className={ui.scrollX} style={{ marginTop: 14 }}>
+                <table className={ui.table}>
+                  <thead>
+                    <tr>
+                      <th>Fatura</th>
+                      <th className={ui.num}>Total</th>
+                      <th className={ui.num}>Novos</th>
+                      <th className={ui.num}>Já existiam</th>
+                      <th aria-label="Ações" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {imports.map((imp) => (
+                      <tr key={imp.id}>
+                        <td>
+                          {cardName(imp.cardId)}, vence {dayLabel(imp.dueDate)}
+                          <span className={ui.cellSub}>
+                            {imp.fileName}, importado em {stampFmt.format(imp.createdAt)}
+                          </span>
+                        </td>
+                        <td className={ui.num}>{imp.total ? brlCents(parseCents(imp.total)) : "—"}</td>
+                        <td className={ui.num}>{imp.inserted}</td>
+                        <td className={ui.num}>{imp.skipped}</td>
+                        <td className={c.actionCell}>
+                          <form action={removerImportacao} className={c.inline}>
+                            <input type="hidden" name="id" value={imp.id} />
+                            <ConfirmSubmit label="Desfazer" question="Desfazer esta importação? A fatura e os lançamentos que entraram com ela serão removidos." />
+                          </form>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
 
           <section id="renda" className={c.block} aria-labelledby="h-renda">

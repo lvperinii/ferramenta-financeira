@@ -325,3 +325,27 @@ central: a régua do ciclo (`CycleRuler`), uma faixa por cartão com a fatura
 fechada a vencer, o fechamento e a fatura aberta. Skills usadas:
 `frontend-design` (plano e revisão), `dataviz` (gráficos e paleta validada) e
 `web-design-guidelines` (auditoria de UX e acessibilidade).
+
+## 10. Faturas importadas por arquivo
+
+Para cartões sem Open Finance (ex.: Mercado Pago em PDF, C6 em Excel com senha),
+em Cartões e orçamento → Importar fatura. Leitura em `src/lib/finance/imports/`:
+`parse.ts` (puro, testado com dados fictícios) e `extract.ts` (servidor: texto do
+PDF com `unpdf`; Excel com senha decifrado com `node:crypto` + `cfb`, padrão
+ECMA-376 "agile", e lido com `fflate`). O formato é detectado pelo conteúdo.
+
+- Nada do arquivo é guardado, nem a senha: só o hash (para recusar o mesmo arquivo)
+  e os lançamentos lidos (`bill_imports`, `imported_transactions`).
+- Anti-duplicação: `dedupe_key` única por usuário (cartão, data da compra,
+  descrição normalizada, valor, parcela, final do cartão e ordem de repetição).
+  A fatura do mês seguinte só acrescenta o que é novo (a próxima parcela, as
+  compras novas); reenviar a mesma fatura não duplica nada.
+- Competência = vencimento da fatura importada; o total importado é o total
+  oficial do mês. Parcelas futuras são projetadas como as do Open Finance.
+- "Desfazer" remove a importação e os lançamentos que vieram dela.
+- **Atenção:** o pdf.js instala polyfills globais (ex.: `Uint8Array.fromBase64`
+  sem base64url) que quebravam a leitura do cookie de sessão do Auth.js. A
+  leitura do PDF troca esses polyfills por os originais ao terminar
+  (`pdfLines` em `extract.ts`). Não remova esse cuidado.
+- Cartão reserva (`cards.reserve`): some da régua quando não tem fatura no mês
+  e aparece depois dos principais em "Cartões hoje".
