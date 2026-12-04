@@ -30,6 +30,7 @@ import {
   type CardSign,
   cardSignFor,
   invertsTransaction,
+  matchesBillTotal,
   type SignMode,
   valueForMonth,
 } from "./core";
@@ -144,14 +145,19 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
   let cardTxs: CardTransaction[] = [];
   if (linkedAccountIds.length > 0) {
     const since = `${addMonths(currentMonth, -13)}-01`;
-    const billDue = new Map(
-      (
-        await db
-          .select({ pluggyBillId: creditCardBills.pluggyBillId, dueDate: creditCardBills.dueDate })
-          .from(creditCardBills)
-          .where(inArray(creditCardBills.accountId, linkedAccountIds))
-      ).map((b) => [b.pluggyBillId, b.dueDate]),
-    );
+    const billList = await db
+      .select({ pluggyBillId: creditCardBills.pluggyBillId, accountId: creditCardBills.accountId, dueDate: creditCardBills.dueDate, total: creditCardBills.totalAmount })
+      .from(creditCardBills)
+      .where(inArray(creditCardBills.accountId, linkedAccountIds));
+    const billDue = new Map(billList.map((b) => [b.pluggyBillId, b.dueDate]));
+    // Totais das faturas de cada conta: um crédito com esse valor é o pagamento dela.
+    const billTotalsByAccount = new Map<string, number[]>();
+    for (const b of billList) {
+      if (b.total === null) continue;
+      const list = billTotalsByAccount.get(b.accountId) ?? [];
+      list.push(Math.abs(parseCents(b.total)));
+      billTotalsByAccount.set(b.accountId, list);
+    }
     const rows = await db
       .select({
         id: transactions.id,
@@ -170,18 +176,22 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
       .leftJoin(categories, and(eq(transactions.categoryId, categories.id), eq(categories.userId, userId)))
       .where(and(inArray(transactions.accountId, linkedAccountIds), gte(transactions.date, since)));
     const inverted = await cardSignInversion(userId);
-    cardTxs = rows.map((r) => ({
-      id: r.id,
-      cardId: cardByAccount.get(r.accountId) ?? "",
-      date: r.date,
-      purchaseDate: r.purchaseDate,
-      description: r.description,
-      amountCents: invertsTransaction(inverted.get(r.accountId), r.totalInstallments) ? -parseCents(r.amount) : parseCents(r.amount),
-      installmentNumber: r.installmentNumber,
-      totalInstallments: r.totalInstallments,
-      billDueDate: r.pluggyBillId ? (billDue.get(r.pluggyBillId) ?? null) : null,
-      category: categorize(r.description, r.pluggyCategory, rules, r.manualCategory),
-    }));
+    cardTxs = rows.map((r) => {
+      const amountCents = invertsTransaction(inverted.get(r.accountId), r.totalInstallments) ? -parseCents(r.amount) : parseCents(r.amount);
+      return {
+        id: r.id,
+        cardId: cardByAccount.get(r.accountId) ?? "",
+        date: r.date,
+        purchaseDate: r.purchaseDate,
+        description: r.description,
+        amountCents,
+        installmentNumber: r.installmentNumber,
+        totalInstallments: r.totalInstallments,
+        billDueDate: r.pluggyBillId ? (billDue.get(r.pluggyBillId) ?? null) : null,
+        billPayment: amountCents > 0 && matchesBillTotal(amountCents, billTotalsByAccount.get(r.accountId) ?? []),
+        category: categorize(r.description, r.pluggyCategory, rules, r.manualCategory),
+      };
+    });
   }
 
   const cardRules: CardRules[] = myCards.map((c) => ({

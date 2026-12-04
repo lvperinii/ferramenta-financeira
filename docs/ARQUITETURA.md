@@ -179,8 +179,10 @@ dinheiro sai), não pelo mês da compra — o dono usa o prazo do cartão de pro
 - Competência de uma transação, em ordem de prioridade: vencimento da fatura
   vinculada (`billId`) → `purchaseDate` + ciclo + (parcela − 1) meses → `date` +
   ciclo, deslocando pela parcela só se o cartão estiver no modo "data da compra".
-- Pagamentos de fatura (crédito no cartão com "PAGAMENTO", "PAGTO", "PGTO" ou
-  "DEB AUT" na descrição) são ignorados; outros créditos contam como estorno.
+- Pagamentos de fatura são ignorados: crédito no cartão com "PAGAMENTO", "PAGTO",
+  "PGTO", "PAG BOLETO", "BOLETO" ou "DEB AUT" na descrição, ou com valor igual
+  (até R$ 1) ao total de uma fatura daquele cartão. Outros créditos contam como
+  estorno.
 - Fatura fechada pelo banco (`credit_card_bills`): o total oficial substitui a
   soma dos lançamentos daquele cartão no mês, no destaque, no resumo e no
   gráfico. Se os lançamentos somarem outro valor, o painel avisa. O diagnóstico

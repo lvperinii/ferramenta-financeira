@@ -29,6 +29,7 @@ import {
   cardSignFor,
   invertsTransaction,
   isBillPayment,
+  matchesBillTotal,
   valueForMonth,
 } from "../src/lib/finance/core.ts";
 
@@ -364,5 +365,23 @@ describe("régua: só o mês corrente", () => {
     assert.equal(lane.monthBill?.closed, false);
     assert.equal(lane.monthBill?.cents, 40000);
     assert.equal(lane.openDueInMonth, true);
+  });
+});
+
+describe("pagamento de fatura por boleto (caso Amex)", () => {
+  it("reconhece PAG BOLETO BANCARIO pela descrição", () => {
+    assert.equal(isBillPayment("PAG BOLETO BANCARIO"), true);
+  });
+  it("reconhece pagamento pelo valor igual ao de uma fatura", () => {
+    assert.equal(matchesBillTotal(455076, [455050, 562882]), true);
+    assert.equal(matchesBillTotal(12000, [455050]), false);
+    assert.equal(matchesBillTotal(12000, [0]), false);
+  });
+  it("crédito marcado como pagamento não vira estorno", () => {
+    const e = cardEntries(
+      [tx({ id: "pb", date: "2026-11-16", amountCents: 455076, description: "CREDITO DIVERSO", billPayment: true }), tx({ id: "c1", date: "2026-11-15", amountCents: -300000 })],
+      cards,
+    );
+    assert.deepEqual(e.map((x) => [x.id, x.cents]), [["c1", 300000]]);
   });
 });
