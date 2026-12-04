@@ -27,7 +27,9 @@ import {
   monthOf,
   parseCents,
   projectInstallments,
-  resolveInversion,
+  type CardSign,
+  cardSignFor,
+  invertsTransaction,
   type SignMode,
   valueForMonth,
 } from "./core";
@@ -37,11 +39,11 @@ function toSignMode(v: string | null | undefined): SignMode {
 }
 
 /**
- * Para cada conta de cartão do usuário: o banco manda as compras com sinal
- * invertido? Conta lançamentos positivos x negativos dos últimos 13 meses,
- * fora pagamentos de fatura, e aplica o ajuste manual do cartão (se houver).
+ * Para cada conta de cartão do usuário: o banco manda os lançamentos com sinal
+ * invertido? Conta positivos x negativos dos últimos 13 meses, fora pagamentos
+ * de fatura, separando compras à vista de parcelas, e aplica o ajuste manual.
  */
-export async function cardSignInversion(userId: string): Promise<Map<string, boolean>> {
+export async function cardSignInversion(userId: string): Promise<Map<string, CardSign>> {
   const db = getDb();
   const since = `${addMonths(monthOf(todaySaoPaulo()), -13)}-01`;
   // array[...] explícito: o Drizzle expande um array JS como tupla ($1, $2, …).
@@ -50,11 +52,16 @@ export async function cardSignInversion(userId: string): Promise<Map<string, boo
     sql`, `,
   );
   const notPayment = sql`not (upper(${transactions.description}) like any (array[${patterns}]::text[]))`;
+  const inst = sql`coalesce(${transactions.totalInstallments}, 0) > 1`;
+  const counter = (cond: ReturnType<typeof sql>) =>
+    sql<number>`count(*) filter (where ${cond} and ${notPayment})`.mapWith(Number);
   const rows = await db
     .select({
       accountId: accounts.id,
-      positive: sql<number>`count(*) filter (where ${transactions.amount} > 0 and ${notPayment})`.mapWith(Number),
-      negative: sql<number>`count(*) filter (where ${transactions.amount} < 0 and ${notPayment})`.mapWith(Number),
+      singlePositive: counter(sql`${transactions.amount} > 0 and not ${inst}`),
+      singleNegative: counter(sql`${transactions.amount} < 0 and not ${inst}`),
+      installmentPositive: counter(sql`${transactions.amount} > 0 and ${inst}`),
+      installmentNegative: counter(sql`${transactions.amount} < 0 and ${inst}`),
     })
     .from(accounts)
     .innerJoin(connections, eq(accounts.connectionId, connections.id))
@@ -67,7 +74,7 @@ export async function cardSignInversion(userId: string): Promise<Map<string, boo
       toSignMode(c.signMode),
     ]),
   );
-  return new Map(rows.map((r) => [r.accountId, resolveInversion(modes.get(r.accountId) ?? "auto", r.positive, r.negative)]));
+  return new Map(rows.map((r) => [r.accountId, cardSignFor(modes.get(r.accountId) ?? "auto", r)]));
 }
 
 /** Hoje no fuso de São Paulo, "AAAA-MM-DD". */
@@ -165,7 +172,7 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
       date: r.date,
       purchaseDate: r.purchaseDate,
       description: r.description,
-      amountCents: inverted.get(r.accountId) ? -parseCents(r.amount) : parseCents(r.amount),
+      amountCents: invertsTransaction(inverted.get(r.accountId), r.totalInstallments) ? -parseCents(r.amount) : parseCents(r.amount),
       installmentNumber: r.installmentNumber,
       totalInstallments: r.totalInstallments,
       billDueDate: r.pluggyBillId ? (billDue.get(r.pluggyBillId) ?? null) : null,

@@ -611,3 +611,30 @@ export function resolveInversion(mode: SignMode, positiveCount: number, negative
   if (mode === "normal") return false;
   return shouldInvert(positiveCount, negativeCount);
 }
+
+/** Correção de sinal de um cartão, separada por tipo de lançamento. */
+export type CardSign = { single: boolean; installment: boolean };
+
+export type SignCounts = {
+  singlePositive: number;
+  singleNegative: number;
+  installmentPositive: number;
+  installmentNegative: number;
+};
+
+/**
+ * Alguns bancos (visto no Bradesco) mandam compras à vista e parcelas com
+ * sinais opostos. Por isso a maioria é avaliada separadamente em cada grupo.
+ * O ajuste manual vale para os dois grupos.
+ */
+export function cardSignFor(mode: SignMode, c: SignCounts): CardSign {
+  return {
+    single: resolveInversion(mode, c.singlePositive, c.singleNegative),
+    installment: resolveInversion(mode, c.installmentPositive, c.installmentNegative),
+  };
+}
+
+export function invertsTransaction(sign: CardSign | undefined, totalInstallments: number | null): boolean {
+  if (!sign) return false;
+  return (totalInstallments ?? 0) > 1 ? sign.installment : sign.single;
+}

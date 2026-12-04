@@ -25,6 +25,12 @@ import {
   salvarRenda,
 } from "./actions";
 
+function signLabel(sign: { single: boolean; installment: boolean } | undefined): string {
+  if (!sign || (!sign.single && !sign.installment)) return "normal";
+  if (sign.single && sign.installment) return "invertido (corrigido)";
+  return sign.single ? "à vista invertido (corrigido)" : "parcelas invertidas (corrigido)";
+}
+
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 type CardRow = typeof cards.$inferSelect;
 
@@ -430,7 +436,7 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
                       <td className={a.type === "CREDIT" && !cardByAccount.has(a.id) ? styles.error : undefined}>
                         {a.type === "CREDIT" ? (cardByAccount.get(a.id) ?? "não ligado — cadastre acima") : "—"}
                       </td>
-                      <td>{a.type === "CREDIT" ? (inverted.get(a.id) ? "invertido (corrigido)" : "normal") : "—"}</td>
+                      <td>{a.type === "CREDIT" ? signLabel(inverted.get(a.id)) : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
