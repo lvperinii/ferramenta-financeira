@@ -205,3 +205,50 @@
     align-items: flex-start;
   }
 }
+
+/* Nova linha criada a partir da compra. */
+.create {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  max-width: 460px;
+}
+
+.create label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+
+.create input,
+.create select {
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-radius: 7px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+.createActions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .create {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
+  }
+}

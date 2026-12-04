@@ -410,6 +410,11 @@ Ordem de decisão (`assignEntries`, em `plan.ts`, puro e testado):
 4. **pela categoria**: a categoria da compra é a de uma linha do cartão.
 5. **sem linha**: fica em "No cartão, fora do planejamento".
 
+Se nenhuma linha serve, "+ Criar nova linha…" no seletor abre um formulário
+(nome, grupo, seção com as seções já usadas no grupo, previsto opcional). A
+linha nasce paga no cartão, valendo a partir do mês da fatura, e a compra e o
+estabelecimento já ficam ligados a ela (`criarLinha`).
+
 Escolher uma linha grava a escolha da compra e atualiza a memória (a correção
 mais recente vence). Escolher "Fora do planejamento" apaga a escolha e esquece
 o estabelecimento. As ações conferem que a compra (Pluggy ou importada), o
