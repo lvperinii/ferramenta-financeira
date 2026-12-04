@@ -180,6 +180,8 @@ export const cards = pgTable(
     signMode: text("sign_mode").notNull().default("auto"),
     // Cartão reserva: usado de vez em quando; fica discreto no painel quando parado.
     reserve: boolean("reserve").notNull().default(false),
+    // Limite total informado pelo usuário; vale no lugar do que a Pluggy informa.
+    creditLimit: money("credit_limit"),
     rewards: text("rewards"),
     createdAt,
   },

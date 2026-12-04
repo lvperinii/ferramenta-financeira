@@ -1,0 +1,1 @@
+ALTER TABLE "cards" ADD COLUMN "credit_limit" numeric(14, 2);

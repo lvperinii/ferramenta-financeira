@@ -31,6 +31,7 @@ import {
   isBillPayment,
   matchesBillTotal,
   valueForMonth,
+  outstandingCents,
 } from "../src/lib/finance/core.ts";
 
 const A: CardRules = { id: "a", name: "Cartão A", closingDay: 25, dueDay: 5, closingDayGoesTo: "next", installmentDateMode: "purchase" };
@@ -383,5 +384,20 @@ describe("pagamento de fatura por boleto (caso Amex)", () => {
       cards,
     );
     assert.deepEqual(e.map((x) => [x.id, x.cents]), [["c1", 300000]]);
+  });
+});
+
+describe("limite usado estimado", () => {
+  const card = { id: "r", name: "Reserva", closingDay: 12, dueDay: 17, closingDayGoesTo: "next" as const, installmentDateMode: "purchase" as const };
+  const e = (month: string, cents: number, cardId = "r") => ({
+    id: `${month}${cents}${cardId}`, origin: "card" as const, cardId, date: `${month}-01`, month, description: "X", category: "Outros",
+    cents, installment: null, totalInstallments: null, originDate: null,
+  });
+  const entries = [e("2026-11", 50000), e("2026-12", 30000), e("2026-12", -1000), e("2027-01", 20000), e("2027-01", 9999, "outro")];
+  it("soma as faturas que ainda não venceram", () => {
+    assert.equal(outstandingCents(entries, card, "2026-12-04"), 29000 + 20000);
+  });
+  it("depois do vencimento do mês, conta só as seguintes", () => {
+    assert.equal(outstandingCents(entries, card, "2026-12-18"), 20000);
   });
 });

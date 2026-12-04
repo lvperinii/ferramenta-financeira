@@ -84,6 +84,10 @@ const cardSchema = z.object({
   installmentDateMode: z.enum(["purchase", "posting"]),
   signMode: z.enum(["auto", "normal", "inverted"]),
   reserve: z.literal("on").optional(),
+  creditLimit: z
+    .union([z.literal(""), amount])
+    .optional()
+    .transform((v) => (v ? v : null)),
   rewards: optionalText(120),
 });
 
@@ -117,6 +121,7 @@ export async function salvarCartao(formData: FormData): Promise<void> {
     installmentDateMode: v.installmentDateMode,
     signMode: v.signMode,
     reserve: v.reserve === "on",
+    creditLimit: v.creditLimit,
     rewards: v.rewards,
   };
   try {
