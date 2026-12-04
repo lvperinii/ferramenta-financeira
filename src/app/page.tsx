@@ -6,6 +6,7 @@ import { signOut } from "@/auth";
 import { getDb } from "@/db";
 import { accounts, connections, transactions } from "@/db/schema";
 import { getServerEnv } from "@/lib/env";
+import { invertsTransaction } from "@/lib/finance/core";
 import { cardSignInversion } from "@/lib/finance/load";
 import { formatBRL } from "@/lib/money";
 import { pluggyWebhookUrl } from "@/lib/pluggy";
@@ -77,6 +78,7 @@ async function Painel() {
       category: transactions.pluggyCategory,
       accountId: accounts.id,
       accountType: accounts.type,
+      totalInstallments: transactions.totalInstallments,
       accountName: accounts.name,
     })
     .from(transactions)
@@ -91,7 +93,7 @@ async function Painel() {
   const inverted = await cardSignInversion(userId);
   const shown = recent.map((t) => {
     if (t.accountType !== "CREDIT") return { ...t, display: t.amount, good: !t.amount.startsWith("-") };
-    const flip = !inverted.get(t.accountId);
+    const flip = !invertsTransaction(inverted.get(t.accountId), t.totalInstallments);
     const display = flip ? (t.amount.startsWith("-") ? t.amount.slice(1) : `-${t.amount}`) : t.amount;
     return { ...t, display, good: display.startsWith("-") };
   });
