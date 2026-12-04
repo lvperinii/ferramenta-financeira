@@ -10,6 +10,8 @@ import {
   cardEntries,
   cardsToday,
   cardTimelines,
+  cardTotalsForMonth,
+  withBillTotals,
   cycleProgress,
   dueDateInMonth,
   categorize,
@@ -25,6 +27,7 @@ import {
   resolveInversion,
   cardSignFor,
   invertsTransaction,
+  isBillPayment,
   valueForMonth,
 } from "../src/lib/finance/core.ts";
 
@@ -312,5 +315,26 @@ describe("régua do ciclo", () => {
   it("sem fatura fechada pendente depois do vencimento", () => {
     const [a] = cardTimelines([A], [], "2026-12-06");
     assert.equal(a.closed, null);
+describe("pagamentos de fatura com descrições variadas", () => {
+  it("reconhece pagamento por débito automático e abreviações", () => {
+    for (const d of ["PAGTO DEB AUTOMATICO", "PAGAMENTO RECEBIDO", "PGTO FATURA", "DEB. AUT. FATURA", "Pagamento efetuado"]) {
+      assert.equal(isBillPayment(d), true, d);
+    }
+    for (const d of ["ESTORNO COMPRA", "CREDITO POR AJUSTE", "DEVOLUCAO LOJA X", "IFOOD"]) {
+      assert.equal(isBillPayment(d), false, d);
+    }
+  });
+});
+
+describe("fatura oficial do banco", () => {
+  it("substitui o total calculado do cartão no mês", () => {
+    const real = cardEntries([tx({ id: "q", date: "2026-11-20", amountCents: -10000 })], cards);
+    const s = monthSummary(real, "2026-12", 1000000, new Map());
+    const totals = cardTotalsForMonth(s, ["a", "b"], new Map([["a", new Map([["2026-12", 552470]])]]));
+    assert.deepEqual(totals[0], { cardId: "a", computedCents: 10000, billCents: 552470, totalCents: 552470 });
+    assert.equal(totals[1].billCents, null);
+    const adj = withBillTotals(s, totals);
+    assert.equal(adj.cardsCents, 552470);
+    assert.equal(adj.leftoverCents, 1000000 - 552470);
   });
 });

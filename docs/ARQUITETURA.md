@@ -179,8 +179,14 @@ dinheiro sai), não pelo mês da compra — o dono usa o prazo do cartão de pro
 - Competência de uma transação, em ordem de prioridade: vencimento da fatura
   vinculada (`billId`) → `purchaseDate` + ciclo + (parcela − 1) meses → `date` +
   ciclo, deslocando pela parcela só se o cartão estiver no modo "data da compra".
-- Pagamentos de fatura (crédito no cartão com descrição de pagamento) são
-  ignorados; outros créditos contam como estorno.
+- Pagamentos de fatura (crédito no cartão com "PAGAMENTO", "PAGTO", "PGTO" ou
+  "DEB AUT" na descrição) são ignorados; outros créditos contam como estorno.
+- Fatura fechada pelo banco (`credit_card_bills`): o total oficial substitui a
+  soma dos lançamentos daquele cartão no mês, no destaque, no resumo e no
+  gráfico. Se os lançamentos somarem outro valor, o painel avisa. O diagnóstico
+  lista os maiores créditos de cada cartão e como cada um foi tratado.
+- Atualização: o MeuPluggy coleta os dados do banco uma vez por dia (segundo o
+  README oficial); o painel mostra a data da última coleta (`pluggy_updated_at`).
 - Sinal por banco: há bancos que mandam as compras do cartão como CREDIT. Por
   conta de cartão, se a maioria dos lançamentos (fora pagamentos) vier com sinal
   de entrada, o app inverte (`cardSignInversion`). A maioria é avaliada
