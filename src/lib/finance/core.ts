@@ -1,6 +1,6 @@
 /**
  * Regras de orçamento por fatura de cartão. Módulo PURO: sem banco, sem rede,
- * sem imports — testado com `node --test` (tests/finance-core.test.ts).
+ * só importa módulos puros — testado com `node --test` (tests/finance-core.test.ts).
  *
  * Conceito central: a COMPETÊNCIA de um gasto é o mês em que a fatura que o
  * contém VENCE (o mês em que o dinheiro sai). Compra em 22/11 num cartão que
@@ -10,6 +10,8 @@
  * convertido de/para as strings `numeric(14,2)` do banco por parseCents/centsToMoney.
  * Datas: strings "AAAA-MM-DD"; competências: "AAAA-MM".
  */
+
+import { translateCategory } from "./categories-pt.ts";
 
 // ---------------------------------------------------------------- Dinheiro
 
@@ -339,15 +341,21 @@ export function categorize(
   manual: string | null,
   fallback = "Outros",
 ): string {
-  if (manual) return manual;
+  // Tudo sai em português: nomes em inglês (da Pluggy ou digitados) são traduzidos.
+  if (manual) return translateCategory(manual);
   const desc = description.toUpperCase();
   for (const r of rules) {
-    if (r.matchType === "description" && r.pattern && desc.includes(r.pattern.toUpperCase())) return r.category;
+    if (r.matchType === "description" && r.pattern && desc.includes(r.pattern.toUpperCase())) return translateCategory(r.category);
   }
-  for (const r of rules) {
-    if (r.matchType === "pluggy_category" && pluggyCategory && r.pattern.toLowerCase() === pluggyCategory.toLowerCase()) return r.category;
+  if (pluggyCategory) {
+    const raw = pluggyCategory.toLowerCase();
+    const pt = translateCategory(pluggyCategory).toLowerCase();
+    for (const r of rules) {
+      const pattern = r.pattern.toLowerCase();
+      if (r.matchType === "pluggy_category" && (pattern === raw || pattern === pt)) return translateCategory(r.category);
+    }
   }
-  return pluggyCategory ?? fallback;
+  return translateCategory(pluggyCategory ?? fallback);
 }
 
 // ---------------------------------------------------------------- Valores por mês

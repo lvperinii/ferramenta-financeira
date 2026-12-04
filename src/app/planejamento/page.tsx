@@ -7,6 +7,7 @@ import { getDb } from "@/db";
 import { budgets, categories, fixedExpenses } from "@/db/schema";
 import { addMonths, centsToMoney, monthOf } from "@/lib/finance/core";
 import { brlCents, monthLabel, monthShortLabel } from "@/lib/finance/format";
+import { translateCategory } from "@/lib/finance/categories-pt";
 import { loadFinance } from "@/lib/finance/load";
 import { PLAN_GROUPS, type PlanGroupView, type PlanRow, planForMonth } from "@/lib/finance/plan";
 import { getSessionEmail } from "@/lib/session";
@@ -67,7 +68,7 @@ function LineFields({ month, row, sections }: { month: string; row?: PlanRow; se
       </label>
       <label>
         Categoria no cartão
-        <input name="category" maxLength={80} list="categorias" defaultValue={l?.category ?? ""} placeholder="Ex.: Mercado…" />
+        <input name="category" maxLength={80} list="lista-categorias" defaultValue={l?.category ?? ""} placeholder="Ex.: Mercado…" />
       </label>
       <label>
         Dia do pagamento
@@ -196,7 +197,7 @@ async function Planejamento({ searchParams }: { searchParams: SearchParams }) {
     cardByCat.set(e.category, (cardByCat.get(e.category) ?? 0) + e.cents);
   }
   const unplanned = [...cardByCat].filter(([c, v]) => !plannedCats.has(c) && v !== 0).sort((a, b) => b[1] - a[1]);
-  const categoryNames = [...new Set([...myCategories.map((c) => c.name), ...cardByCat.keys()])].sort((a, b) => a.localeCompare(b));
+  const categoryNames = [...new Set([...myCategories.map((c) => translateCategory(c.name)), ...cardByCat.keys()])].sort((a, b) => a.localeCompare(b));
   const sections = [...new Set(data.plan.map((l) => l.section))];
   const hasLines = view.groups.some((g) => g.sections.length > 0);
   const free = income - view.plannedCents;
@@ -430,7 +431,7 @@ async function Planejamento({ searchParams }: { searchParams: SearchParams }) {
           </label>
           <label>
             Categoria no cartão
-            <input name="category" maxLength={80} list="categorias" placeholder="Ex.: Mercado…" />
+            <input name="category" maxLength={80} list="lista-categorias" placeholder="Ex.: Mercado…" />
           </label>
           <label>
             Dia do pagamento
@@ -447,7 +448,7 @@ async function Planejamento({ searchParams }: { searchParams: SearchParams }) {
           <option key={x} value={x} />
         ))}
       </datalist>
-      <datalist id="categorias">
+      <datalist id="lista-categorias">
         {categoryNames.map((x) => (
           <option key={x} value={x} />
         ))}

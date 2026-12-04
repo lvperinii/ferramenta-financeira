@@ -15,6 +15,7 @@ import { AppHeader } from "../components/AppHeader";
 import { ConnectBank } from "../components/ConnectBank";
 import { ConnectionActions } from "../components/ConnectionActions";
 import ui from "../ui.module.css";
+import { translateCategory } from "@/lib/finance/categories-pt";
 
 const STATUS_LABEL: Record<string, string> = {
   UPDATED: "Atualizado",
@@ -194,7 +195,7 @@ async function Conexoes() {
                       <span className={ui.truncate}>{t.description}</span>
                       <span className={ui.cellSub}>
                         {t.accountName}
-                        {t.category ? `, ${t.category}` : ""}
+                        {t.category ? `, ${translateCategory(t.category)}` : ""}
                       </span>
                     </td>
                     <td className={`${ui.num} ${t.good ? ui.positive : t.accountType === "CREDIT" ? "" : ui.negative}`}>{formatBRL(t.display, t.currencyCode)}</td>

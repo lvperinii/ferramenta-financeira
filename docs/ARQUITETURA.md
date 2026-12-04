@@ -291,6 +291,7 @@ src/
   lib/money.ts                       conversão/formatação de dinheiro
   lib/finance/core.ts                regras de fatura/orçamento (puro, testado)
   lib/finance/plan.ts                planejamento (puro, testado); plan-load.ts carrega do banco
+  lib/finance/categories-pt.ts       tradução das categorias da Pluggy para o português
   lib/finance/load.ts, format.ts     carga do banco e formatação
 tests/                               testes (node --test)
   lib/users.ts, lib/connections.ts   usuário, auditoria, posse de conexões
@@ -377,3 +378,12 @@ aquisições, Investimentos; seções livres (Casa, Bem estar…).
 - O painel usa as linhas do cartão como limites do orçamento e as de fora como contas fixas.
 - Cadastro antigo (`fixed_expenses`, `budgets`): a página oferece "Trazer para o
   planejamento", que cria as linhas e apaga os registros antigos.
+
+## 12. Idioma das categorias
+
+Tudo aparece em português. A Pluggy envia categorias em inglês; `categories-pt.ts`
+traduz pelo nome (sem diferenciar maiúsculas) em `categorize` (painel,
+planejamento), em Conexões e ao gravar categorias (`ensureCategoryId`). Nome
+sem tradução conhecida aparece em Cartões → Categorias automáticas, com um campo
+para traduzir (cria uma regra "a categoria do banco é"). Regras por categoria do
+banco aceitam o nome em inglês ou em português.
