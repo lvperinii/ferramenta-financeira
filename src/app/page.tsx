@@ -422,12 +422,15 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
                     <>
                       <span className={s.kvValue}>{limitPct}%</span>
                       <span className={`${ui.muted} ${ui.small}`}> de {brlCents(info.creditLimitCents)}</span>
+                      {info.usedEstimated && <span className={`${ui.muted} ${ui.small}`}> · estimado pelas faturas</span>}
                       <div className={`${s.meter} ${s.meterThin}`}>
                         <span className={limitPct > 90 ? s.segBad : limitPct >= 70 ? s.segWarn : s.segNow} style={{ width: `${Math.min(limitPct, 100)}%` }} />
                       </div>
                     </>
                   ) : (
-                    <span className={ui.muted}>não informado pelo banco</span>
+                    <span className={ui.muted}>
+                      não informado. <Link href="/configuracoes#cartoes">Informar limite</Link>
+                    </span>
                   )}
                 </div>
               </div>

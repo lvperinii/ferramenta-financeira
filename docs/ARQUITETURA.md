@@ -206,6 +206,11 @@ dinheiro sai), não pelo mês da compra — o dono usa o prazo do cartão de pro
   (medidores separando parcelas antigas), compras por dia (30 dias), cartões hoje
   (ciclo, prazo, limite usado, melhor cartão), comprometimento da renda (fixas,
   parcelas, à vista) e parcelas ativas (quanto libera quando terminam).
+  Limite usado: o limite digitado no cadastro do cartão (`cards.credit_limit`)
+  vale no lugar do informado pela Pluggy; o valor usado é o saldo da conta na
+  Pluggy ou, para cartão sem conta ligada (faturas importadas), a soma das
+  faturas ainda não vencidas com as parcelas projetadas (`outstandingCents`,
+  marcado como "estimado").
   Gráficos em SVG gerado no servidor (sem biblioteca nova, compatível com a CSP);
   só o tooltip roda no navegador (`TooltipLayer`, mouse e teclado). Paleta
   categórica validada com o validador da skill dataviz contra as superfícies do
@@ -240,7 +245,7 @@ Definido em `src/db/schema.ts`:
 | `investments` | Posições | `pluggy_investment_id` |
 | `budgets` | Limite por categoria, vale a partir de `month` | `(user_id, category_id, month)` |
 | `credit_card_bills` | Faturas fechadas dos cartões | `pluggy_bill_id` |
-| `cards` | Ciclo de cada cartão (fechamento, vencimento, pontos), ligado a uma conta CREDIT | `account_id` |
+| `cards` | Ciclo de cada cartão (fechamento, vencimento, pontos, limite total), ligado a uma conta CREDIT | `account_id` |
 | `fixed_expenses` | Contas fixas fora do cartão | — |
 | `incomes` | Renda a partir de um mês, ou só num mês (`one_off`) | `(user_id, month, one_off)` |
 | `category_rules` | Descrição/categoria Pluggy → categoria própria | — |

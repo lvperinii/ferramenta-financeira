@@ -28,6 +28,7 @@ import {
   fixedEntries,
   monthOf,
   parseCents,
+  outstandingCents,
   projectInstallments,
   type CardSign,
   cardSignFor,
@@ -94,8 +95,10 @@ export type CardInfo = {
   /** Dados vêm de faturas importadas por arquivo. */
   imported: boolean;
   creditLimitCents: number | null;
-  /** Saldo informado pela Pluggy para a conta do cartão (valor usado do limite). */
+  /** Valor usado do limite: saldo da Pluggy ou, sem conta ligada, estimativa pelos lançamentos. */
   usedCents: number | null;
+  /** `usedCents` foi estimado pelas faturas e parcelas, não informado pelo banco. */
+  usedEstimated: boolean;
 };
 
 export type FinanceData = {
@@ -331,6 +334,8 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
   };
 
   const accountById = new Map(creditAccounts.map((a) => [a.id, a]));
+  const allEntries = [...real, ...projectInstallments(real)];
+  const rulesById = new Map(cardRules.map((r) => [r.id, r]));
   const cardInfo = new Map<string, CardInfo>(
     myCards.map((c, i) => {
       const acc = c.accountId ? accountById.get(c.accountId) : undefined;
@@ -341,8 +346,10 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
           bank: c.bank,
           reserve: c.reserve,
           imported: cardsWithImports.has(c.id),
-          creditLimitCents: acc?.creditLimit ? parseCents(acc.creditLimit) : null,
-          usedCents: acc ? Math.abs(parseCents(acc.balance)) : null,
+          // O limite digitado no cadastro vale no lugar do informado pela Pluggy.
+          creditLimitCents: c.creditLimit ? parseCents(c.creditLimit) : acc?.creditLimit ? parseCents(acc.creditLimit) : null,
+          usedCents: acc ? Math.abs(parseCents(acc.balance)) : outstandingCents(allEntries, rulesById.get(c.id)!, today),
+          usedEstimated: !acc,
         },
       ];
     }),
@@ -353,7 +360,7 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
     billTotals,
     dataAsOf,
     cardInfo,
-    entries: [...real, ...projectInstallments(real), ...fixed],
+    entries: [...allEntries, ...fixed],
     cards: cardRules,
     cardNames: new Map(cardRules.map((c) => [c.id, c.name])),
     warnings,

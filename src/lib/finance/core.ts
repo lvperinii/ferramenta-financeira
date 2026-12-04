@@ -616,6 +616,25 @@ export function dueDateInMonth(month: string, card: CardRules): string {
   return fmtDate(clampDay(y, m, card.dueDay));
 }
 
+/**
+ * Quanto do limite está comprometido, estimado pelos lançamentos: soma das
+ * faturas que ainda não venceram (a do mês, se o vencimento ainda não passou,
+ * e as seguintes, com as parcelas projetadas). Serve para cartões sem dados de
+ * saldo do banco, como os de faturas importadas.
+ */
+export function outstandingCents(entries: Entry[], card: CardRules, today: string): number {
+  const current = monthOf(today);
+  const firstUnpaid = dueDateInMonth(current, card) >= today ? current : addMonths(current, 1);
+  const byMonth = new Map<string, number>();
+  for (const e of entries) {
+    if (e.cardId !== card.id || e.month < firstUnpaid) continue;
+    byMonth.set(e.month, (byMonth.get(e.month) ?? 0) + e.cents);
+  }
+  let total = 0;
+  for (const v of byMonth.values()) total += Math.max(0, v);
+  return total;
+}
+
 // ---------------------------------------------------------------- Sinal dos lançamentos do cartão
 
 /**

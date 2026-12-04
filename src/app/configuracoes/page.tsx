@@ -95,6 +95,16 @@ function CardForm({ card, creditAccounts }: { card?: CardRow; creditAccounts: { 
         <input name="issuer" maxLength={80} defaultValue={card?.issuer ?? ""} />
       </label>
       <label>
+        Limite total (R$)
+        <input
+          name="creditLimit"
+          inputMode="decimal"
+          maxLength={20}
+          defaultValue={card?.creditLimit ? card.creditLimit.replace(".", ",") : ""}
+          placeholder="Ex.: 10.000,00…"
+        />
+      </label>
+      <label>
         Pontos ou cashback
         <input name="rewards" maxLength={120} defaultValue={card?.rewards ?? ""} placeholder="Ex.: 2,2 pontos por dólar…" />
       </label>
