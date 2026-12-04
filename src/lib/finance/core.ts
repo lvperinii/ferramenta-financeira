@@ -170,6 +170,8 @@ export type CardTransaction = {
   totalInstallments: number | null;
   /** Vencimento da fatura vinculada (creditCardMetadata.billId -> bills.dueDate), se conhecida. */
   billDueDate: string | null;
+  /** Já identificado como pagamento de fatura (ex.: valor igual ao de uma fatura). */
+  billPayment?: boolean;
   category: string;
 };
 
@@ -197,7 +199,28 @@ export type Entry = {
  * propósito: cada banco escreve de um jeito ("PAGTO DEB AUTOMATICO", "PGTO
  * FATURA"...). Estornos usam outras palavras (ESTORNO, CREDITO, DEVOLUCAO).
  */
-export const BILL_PAYMENT_PATTERNS = ["PAGAMENTO", "PAGTO", "PGTO", "DEB AUT", "DEB. AUT", "DEBITO AUT", "DÉBITO AUT"];
+export const BILL_PAYMENT_PATTERNS = [
+  "PAGAMENTO",
+  "PAGTO",
+  "PGTO",
+  "PAG BOLETO",
+  "PAG FAT",
+  "PAG DEB",
+  "BOLETO",
+  "DEB AUT",
+  "DEB. AUT",
+  "DEBITO AUT",
+  "DÉBITO AUT",
+];
+
+/**
+ * Pagamento reconhecido pelo valor: um crédito no cartão igual (até R$ 1 de
+ * diferença) ao total de uma fatura desse cartão é o pagamento dela, seja qual
+ * for a descrição que o banco usou.
+ */
+export function matchesBillTotal(creditCents: number, billTotalsCents: number[]): boolean {
+  return billTotalsCents.some((b) => b > 0 && Math.abs(b - creditCents) <= 100);
+}
 
 export function isBillPayment(description: string): boolean {
   const d = description.toUpperCase();
@@ -209,7 +232,7 @@ export function cardEntries(txs: CardTransaction[], cards: Map<string, CardRules
   for (const t of txs) {
     const card = cards.get(t.cardId);
     if (!card) continue;
-    if (t.amountCents > 0 && isBillPayment(t.description)) continue;
+    if (t.amountCents > 0 && (t.billPayment || isBillPayment(t.description))) continue;
     const n = t.totalInstallments ?? 0;
     const k = n > 1 && t.installmentNumber ? t.installmentNumber : null;
 

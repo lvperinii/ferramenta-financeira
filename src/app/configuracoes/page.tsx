@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { and, count, desc, eq, gte, isNotNull, max, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { accounts, budgets, cards, categories, categoryRules, connections, creditCardBills, fixedExpenses, incomes, transactions } from "@/db/schema";
-import { addDays, invertsTransaction, isBillPayment, monthOf, parseCents } from "@/lib/finance/core";
+import { addDays, invertsTransaction, isBillPayment, matchesBillTotal, monthOf, parseCents } from "@/lib/finance/core";
 import { brlCents, dayLabel, monthLabel } from "@/lib/finance/format";
 import { cardSignInversion, todaySaoPaulo } from "@/lib/finance/load";
 import { getSessionEmail } from "@/lib/session";
@@ -215,13 +215,31 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
     .innerJoin(accounts, eq(transactions.accountId, accounts.id))
     .innerJoin(connections, eq(accounts.connectionId, connections.id))
     .where(and(eq(connections.userId, userId), eq(accounts.type, "CREDIT"), gte(transactions.date, addDays(todaySaoPaulo(), -90))));
+  const billTotalsRows = await db
+    .select({ accountId: creditCardBills.accountId, total: creditCardBills.totalAmount })
+    .from(creditCardBills)
+    .innerJoin(accounts, eq(creditCardBills.accountId, accounts.id))
+    .innerJoin(connections, eq(accounts.connectionId, connections.id))
+    .where(eq(connections.userId, userId));
+  const billTotalsByAccount = new Map<string, number[]>();
+  for (const b of billTotalsRows) {
+    if (b.total === null) continue;
+    const list = billTotalsByAccount.get(b.accountId) ?? [];
+    list.push(Math.abs(parseCents(b.total)));
+    billTotalsByAccount.set(b.accountId, list);
+  }
   const creditsByAccount = new Map<string, { date: string; description: string; cents: number; payment: boolean }[]>();
   for (const r of creditRows) {
     const raw = parseCents(r.amount);
     const cents = invertsTransaction(inverted.get(r.accountId), r.totalInstallments) ? -raw : raw;
     if (cents <= 0) continue; // positivo depois da correção = crédito no cartão
     const list = creditsByAccount.get(r.accountId) ?? [];
-    list.push({ date: r.date, description: r.description, cents, payment: isBillPayment(r.description) });
+    list.push({
+      date: r.date,
+      description: r.description,
+      cents,
+      payment: isBillPayment(r.description) || matchesBillTotal(cents, billTotalsByAccount.get(r.accountId) ?? []),
+    });
     creditsByAccount.set(r.accountId, list);
   }
   for (const list of creditsByAccount.values()) list.sort((a, b) => b.cents - a.cents);
