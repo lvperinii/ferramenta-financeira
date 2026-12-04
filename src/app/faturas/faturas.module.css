@@ -1,0 +1,207 @@
+/* Faturas: cada compra do cartão escolhe sua linha do planejamento. */
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 18px 0 4px;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 14px;
+  background: var(--surface-raised);
+}
+
+.tab:hover {
+  border-color: var(--rule-strong);
+}
+
+.tab[aria-current="page"] {
+  border-color: var(--ink);
+  font-weight: 600;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.billHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px 24px;
+}
+
+.billHead h2 {
+  margin: 0;
+}
+
+.total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.total strong {
+  font-family: var(--font-figures);
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 12px;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.filters a {
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: var(--graphite);
+  text-decoration: none;
+  font-size: 14px;
+}
+
+.filters a:hover {
+  color: var(--ink);
+}
+
+.filters a[aria-current="page"] {
+  background: color-mix(in srgb, var(--highlight) 30%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.count {
+  font-family: var(--font-figures);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+}
+
+.list tr {
+  scroll-margin-top: 80px;
+}
+
+.list tr:target td {
+  background: color-mix(in srgb, var(--highlight) 22%, transparent);
+}
+
+.date {
+  white-space: nowrap;
+}
+
+.pick {
+  min-width: 220px;
+}
+
+.pickForm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.select {
+  max-width: 260px;
+  min-width: 0;
+  flex: 1;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--surface-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: 7px;
+  padding: 5px 8px;
+}
+
+.select:hover {
+  border-color: var(--graphite);
+}
+
+.select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.select:disabled {
+  opacity: 0.6;
+}
+
+.source {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 12px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  color: var(--graphite);
+}
+
+.ok {
+  border-color: transparent;
+}
+
+.review {
+  color: var(--ink);
+  border-color: var(--highlight);
+  background: color-mix(in srgb, var(--highlight) 30%, transparent);
+  font-weight: 600;
+}
+
+.quiet {
+  border-style: dashed;
+}
+
+.missing {
+  color: var(--ink);
+  border-color: var(--rule-strong);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .list thead {
+    display: none;
+  }
+  .list tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .list td {
+    border: none;
+    padding: 0;
+  }
+  .list td.pick {
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding-top: 6px;
+  }
+  .select {
+    max-width: none;
+  }
+  .total {
+    align-items: flex-start;
+  }
+}

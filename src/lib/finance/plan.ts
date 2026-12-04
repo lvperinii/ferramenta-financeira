@@ -95,12 +95,106 @@ export function planBudgets(lines: PlanLine[], month: string): Map<string, numbe
   return out;
 }
 
+// ---------------------------------------------------------------- Compras do cartão -> linhas
+
+/** Chave da transação de origem: parcelas projetadas ("<id>#p3") usam a da compra. */
+export function txKeyOf(entryId: string): string {
+  const i = entryId.indexOf("#p");
+  return i === -1 ? entryId : entryId.slice(0, i);
+}
+
+/**
+ * Estabelecimento normalizado, para reconhecer a mesma loja em meses diferentes:
+ * sem acentos, maiúsculas, sem parcela ("PARC 02/10", "3/6") nem números soltos.
+ */
+export function merchantKey(description: string): string {
+  return description
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/\bPARC(ELA)?\.?\b/g, " ")
+    .replace(/\b\d{1,3}\s*(\/|DE)\s*\d{1,3}\b/g, " ")
+    .replace(/[^A-Z0-9]+/g, " ")
+    .split(" ")
+    .filter((w) => w && !/^\d+$/.test(w))
+    .join(" ")
+    .slice(0, 80);
+}
+
+const tokens = (key: string) => key.split(" ").filter((w) => w.length >= 3);
+
+/** Parecença entre duas chaves (0 a 1): palavras em comum; a primeira palavra igual pesa. */
+export function merchantSimilarity(a: string, b: string): number {
+  const ta = tokens(a);
+  const tb = tokens(b);
+  if (!ta.length || !tb.length) return 0;
+  const sa = new Set(ta);
+  const sb = new Set(tb);
+  let common = 0;
+  for (const w of sa) if (sb.has(w)) common++;
+  const jaccard = common / (sa.size + sb.size - common);
+  const sameFirst = ta[0] === tb[0] && ta[0].length >= 4;
+  return sameFirst ? Math.max(jaccard, 0.6) : jaccard;
+}
+
+export const SUGGESTION_THRESHOLD = 0.5;
+
+export type PlanMemory = { key: string; lineId: string };
+export type PlanAssignments = { manual: Map<string, string>; memory: PlanMemory[] };
+
+/**
+ * De onde veio a linha de uma compra:
+ * manual = você escolheu nesta compra; memory = mesmo estabelecimento que você já
+ * escolheu; suggested = estabelecimento parecido (confira); category = linha do
+ * cartão com a mesma categoria; none = fora do planejamento.
+ */
+export type AssignmentSource = "manual" | "memory" | "suggested" | "category" | "none";
+export type Assignment = { lineId: string | null; source: AssignmentSource };
+
+/** Linha do planejamento de cada compra do cartão no mês (por id do lançamento). */
+export function assignEntries(entries: Entry[], lines: PlanLine[], month: string, assign: PlanAssignments): Map<string, Assignment> {
+  const active = new Map(lines.filter((l) => isActive(l, month)).map((l) => [l.id, l]));
+  const byCategory = new Map<string, string>();
+  for (const l of active.values()) if (l.payment === "card" && l.category && !byCategory.has(l.category)) byCategory.set(l.category, l.id);
+  const exact = new Map<string, string>();
+  for (const m of assign.memory) if (active.has(m.lineId)) exact.set(m.key, m.lineId);
+  const out = new Map<string, Assignment>();
+  for (const e of entries) {
+    if (e.month !== month || e.origin === "fixed") continue;
+    const manual = assign.manual.get(txKeyOf(e.id));
+    if (manual && active.has(manual)) {
+      out.set(e.id, { lineId: manual, source: "manual" });
+      continue;
+    }
+    const key = merchantKey(e.description);
+    const remembered = exact.get(key);
+    if (remembered) {
+      out.set(e.id, { lineId: remembered, source: "memory" });
+      continue;
+    }
+    let best: { lineId: string; score: number } | null = null;
+    for (const [k, lineId] of exact) {
+      const score = merchantSimilarity(key, k);
+      if (score >= SUGGESTION_THRESHOLD && (!best || score > best.score)) best = { lineId, score };
+    }
+    if (best) {
+      out.set(e.id, { lineId: best.lineId, source: "suggested" });
+      continue;
+    }
+    const byCat = byCategory.get(e.category);
+    out.set(e.id, byCat ? { lineId: byCat, source: "category" } : { lineId: null, source: "none" });
+  }
+  return out;
+}
+
 export type PlanRow = {
   line: PlanLine;
   plannedCents: number;
   actualCents: number;
   /** De onde veio o realizado. */
   source: "card" | "manual" | "planned";
+  /** Compras do cartão ligadas a esta linha no mês. */
+  purchases: number;
 };
 
 export type PlanSection = { name: string; rows: PlanRow[]; plannedCents: number; actualCents: number };
@@ -127,21 +221,37 @@ export type PlanView = {
 
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((1000 * part) / whole) / 10 : null);
 
-export function planForMonth(lines: PlanLine[], entries: Entry[], month: string, incomeCents: number): PlanView {
+export function planForMonth(
+  lines: PlanLine[],
+  entries: Entry[],
+  month: string,
+  incomeCents: number,
+  assign: PlanAssignments = { manual: new Map(), memory: [] },
+): PlanView {
   const active = lines.filter((l) => isActive(l, month)).sort((a, b) => a.position - b.position);
-  const cardByCategory = new Map<string, number>();
+  const assigned = assignEntries(entries, lines, month, assign);
+  const cardByLine = new Map<string, number>();
+  const countByLine = new Map<string, number>();
+  let unplannedCardCents = 0;
   for (const e of entries) {
-    if (e.month !== month || e.origin === "fixed") continue;
-    cardByCategory.set(e.category, (cardByCategory.get(e.category) ?? 0) + e.cents);
+    const a = assigned.get(e.id);
+    if (!a) continue;
+    if (a.lineId === null) unplannedCardCents += e.cents;
+    else {
+      cardByLine.set(a.lineId, (cardByLine.get(a.lineId) ?? 0) + e.cents);
+      countByLine.set(a.lineId, (countByLine.get(a.lineId) ?? 0) + 1);
+    }
   }
-  const planned = new Set(active.filter((l) => l.payment === "card" && l.category).map((l) => l.category as string));
 
   const rowFor = (l: PlanLine): PlanRow => {
     const p = plannedCents(l, month);
+    const purchases = countByLine.get(l.id) ?? 0;
     const manual = l.actuals.get(month);
-    if (manual !== undefined) return { line: l, plannedCents: p, actualCents: manual, source: "manual" };
-    if (l.payment === "card") return { line: l, plannedCents: p, actualCents: l.category ? (cardByCategory.get(l.category) ?? 0) : 0, source: "card" };
-    return { line: l, plannedCents: p, actualCents: p, source: "planned" };
+    if (manual !== undefined) return { line: l, plannedCents: p, actualCents: manual, source: "manual", purchases };
+    // Linha do cartão: soma das compras ligadas a ela. Linha paga fora: o previsto,
+    // a não ser que compras do cartão tenham sido ligadas a ela.
+    if (l.payment === "card" || purchases > 0) return { line: l, plannedCents: p, actualCents: cardByLine.get(l.id) ?? 0, source: "card", purchases };
+    return { line: l, plannedCents: p, actualCents: p, source: "planned", purchases };
   };
 
   const groups: PlanGroupView[] = PLAN_GROUPS.map((g) => {
@@ -167,9 +277,6 @@ export function planForMonth(lines: PlanLine[], entries: Entry[], month: string,
       incomePercent: pct(p, incomeCents),
     };
   });
-
-  let unplannedCardCents = 0;
-  for (const [cat, cents] of cardByCategory) if (!planned.has(cat)) unplannedCardCents += cents;
 
   return {
     month,

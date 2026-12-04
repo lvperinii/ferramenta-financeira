@@ -398,7 +398,7 @@ async function Painel({ searchParams }: { searchParams: SearchParams }) {
                 <div>
                   <div className={s.cardName}>
                     <Swatch color={cardColor(data, c.cardId)} />
-                    <span>{c.name}</span>
+                    <Link href={`/faturas?cartao=${c.cardId}`}>{c.name}</Link>
                   </div>
                   <div style={{ marginTop: 4 }}>
                     {i === 0 && mainCount > 1 && <span className={ui.badge}>Melhor para comprar hoje</span>}

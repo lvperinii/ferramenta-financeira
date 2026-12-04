@@ -91,7 +91,6 @@ async function resolveCategory(
   v: { month: string; payment: string; category: string | null; group: string; section: string },
   exceptLineId: string | null,
 ): Promise<string | null> {
-  if (v.payment === "card" && !v.category) fail(v.month, "Linhas pagas no cartão precisam de uma categoria.", v);
   if (!v.category) return null;
   const catId = await ensureCategoryId(userId, v.category);
   if (v.payment === "card") {

@@ -385,6 +385,46 @@ export const planActuals = pgTable(
 );
 
 /**
+ * Compra do cartão ligada a uma linha do planejamento, escolhida por você.
+ * `tx_key`: id da transação da Pluggy ou "imp:<id>" para faturas importadas.
+ */
+export const planAssignments = pgTable(
+  "plan_assignments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    txKey: text("tx_key").notNull(),
+    lineId: uuid("line_id")
+      .notNull()
+      .references(() => planLines.id, { onDelete: "cascade" }),
+    createdAt,
+  },
+  (t) => [uniqueIndex("plan_assignments_user_tx_uq").on(t.userId, t.txKey)],
+);
+
+/**
+ * Memória: estabelecimento (descrição normalizada) -> linha do planejamento.
+ * Aprendida a cada escolha; usada para já encaixar as compras dos próximos meses.
+ */
+export const planMemory = pgTable(
+  "plan_memory",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    merchantKey: text("merchant_key").notNull(),
+    lineId: uuid("line_id")
+      .notNull()
+      .references(() => planLines.id, { onDelete: "cascade" }),
+    updatedAt,
+  },
+  (t) => [uniqueIndex("plan_memory_user_key_uq").on(t.userId, t.merchantKey)],
+);
+
+/**
  * Webhooks recebidos da Pluggy. `event_id` único garante que um aviso
  * repetido não seja processado duas vezes. O payload é guardado só
  * para diagnóstico: os dados reais são sempre buscados de novo na API.

@@ -9,7 +9,7 @@ import { addMonths, centsToMoney, monthOf } from "@/lib/finance/core";
 import { brlCents, monthLabel, monthShortLabel } from "@/lib/finance/format";
 import { translateCategory } from "@/lib/finance/categories-pt";
 import { loadFinance } from "@/lib/finance/load";
-import { PLAN_GROUPS, type PlanGroupView, type PlanRow, planForMonth } from "@/lib/finance/plan";
+import { PLAN_GROUPS, type PlanGroupView, type PlanRow, assignEntries, planForMonth } from "@/lib/finance/plan";
 import { getSessionEmail } from "@/lib/session";
 import { getOrCreateUserId } from "@/lib/users";
 import { AppHeader } from "../components/AppHeader";
@@ -63,12 +63,12 @@ function LineFields({ month, row, sections }: { month: string; row?: PlanRow; se
         Como é pago
         <select name="payment" defaultValue={l?.payment ?? "outside"}>
           <option value="outside">Fora do cartão (boleto, Pix, débito)</option>
-          <option value="card">No cartão (soma a categoria)</option>
+          <option value="card">No cartão (soma as compras ligadas)</option>
         </select>
       </label>
       <label>
         Categoria no cartão
-        <input name="category" maxLength={80} list="lista-categorias" defaultValue={l?.category ?? ""} placeholder="Ex.: Mercado…" />
+        <input name="category" maxLength={80} list="lista-categorias" defaultValue={l?.category ?? ""} placeholder="Opcional. Ex.: Supermercado…" />
       </label>
       <label>
         Dia do pagamento
@@ -80,7 +80,10 @@ function LineFields({ month, row, sections }: { month: string; row?: PlanRow; se
 
 function sourceLabel(r: PlanRow): string {
   if (r.source === "manual") return "digitado";
-  if (r.source === "card") return r.line.category ? `cartão · ${r.line.category}` : "cartão, sem categoria";
+  if (r.source === "card") {
+    const n = `${r.purchases} ${r.purchases === 1 ? "compra" : "compras"} no cartão`;
+    return r.line.category ? `${n} · ${r.line.category}` : n;
+  }
   return "previsto";
 }
 
@@ -192,7 +195,7 @@ async function Planejamento({ searchParams }: { searchParams: SearchParams }) {
   const current = monthOf(data.today);
   const month = MONTH_RE.test(one("mes") ?? "") ? (one("mes") as string) : current;
   const income = data.incomeFor(month);
-  const view = planForMonth(data.plan, data.entries, month, income);
+  const view = planForMonth(data.plan, data.entries, month, income, data.planAssign);
 
   const [[oldFixed], [oldBudgets], myCategories] = await Promise.all([
     db.select({ n: count() }).from(fixedExpenses).where(eq(fixedExpenses.userId, userId)),
@@ -201,14 +204,16 @@ async function Planejamento({ searchParams }: { searchParams: SearchParams }) {
   ]);
   const oldCount = oldFixed.n + oldBudgets.n;
 
-  // Gastos no cartão por categoria no mês: ajudam a escolher a categoria de cada linha.
-  const plannedCats = new Set(data.plan.filter((l) => l.payment === "card" && l.category).map((l) => l.category));
+  // Compras do cartão sem linha no mês, por categoria (para ligar em Faturas ou por categoria).
+  const assigned = assignEntries(data.entries, data.plan, month, data.planAssign);
   const cardByCat = new Map<string, number>();
+  const unplannedByCat = new Map<string, number>();
   for (const e of data.entries) {
     if (e.month !== month || e.origin === "fixed") continue;
     cardByCat.set(e.category, (cardByCat.get(e.category) ?? 0) + e.cents);
+    if (assigned.get(e.id)?.lineId === null) unplannedByCat.set(e.category, (unplannedByCat.get(e.category) ?? 0) + e.cents);
   }
-  const unplanned = [...cardByCat].filter(([c, v]) => !plannedCats.has(c) && v !== 0).sort((a, b) => b[1] - a[1]);
+  const unplanned = [...unplannedByCat].filter(([, v]) => v !== 0).sort((a, b) => b[1] - a[1]);
   const categoryNames = [...new Set([...myCategories.map((c) => translateCategory(c.name)), ...cardByCat.keys()])].sort((a, b) => a.localeCompare(b));
   const sections = [...new Set(data.plan.map((l) => l.section))];
   const hasLines = view.groups.some((g) => g.sections.length > 0);
@@ -232,7 +237,7 @@ async function Planejamento({ searchParams }: { searchParams: SearchParams }) {
         <div>
           <h1>Planejamento</h1>
           <p className={ui.lede}>
-            Previsto e realizado de {monthLabel(month)}. Linhas pagas no cartão somam sozinhas os gastos da categoria na fatura que vence no mês; as
+            Previsto e realizado de {monthLabel(month)}. Linhas pagas no cartão somam as compras ligadas a elas em Faturas (sem escolha, as da categoria) na fatura que vence no mês; as
             pagas fora do cartão contam o previsto, ou o valor que você digitar. Clique numa linha para ajustar.
           </p>
         </div>
@@ -410,7 +415,10 @@ async function Planejamento({ searchParams }: { searchParams: SearchParams }) {
         <section className={ui.section} aria-labelledby="fora">
           <div className={ui.sectionHead}>
             <h2 id="fora">No cartão, fora do planejamento</h2>
-            <p className={ui.note}>Categorias com gastos em {monthLabel(month)} que nenhuma linha usa. Ligue uma linha a elas pela categoria.</p>
+            <p className={ui.note}>
+              Compras de {monthLabel(month)} sem linha, por categoria. Ligue cada compra a uma linha em{" "}
+              <Link href={month === current ? "/faturas" : `/faturas?mes=${month}`}>Faturas</Link>; o sistema aprende para os próximos meses.
+            </p>
           </div>
           <table className={p.summary}>
             <tbody>
@@ -428,7 +436,7 @@ async function Planejamento({ searchParams }: { searchParams: SearchParams }) {
       <section className={ui.section} aria-labelledby="nova-linha">
         <div className={ui.sectionHead}>
           <h2 id="nova-linha">Nova linha</h2>
-          <p className={ui.note}>Vale de {monthLabel(month)} em diante. Linhas no cartão precisam da categoria dos gastos.</p>
+          <p className={ui.note}>Vale de {monthLabel(month)} em diante. Linhas no cartão somam as compras ligadas a elas em Faturas (e, sem escolha, as da categoria).</p>
         </div>
         <form action={adicionarLinha} className={ui.form} autoComplete="off" key={`${one("adicionado") ?? ""}${one("erro") ?? ""}${month}`}>
           <input type="hidden" name="month" value={month} />
@@ -458,12 +466,12 @@ async function Planejamento({ searchParams }: { searchParams: SearchParams }) {
             Como é pago
             <select name="payment" defaultValue={defaults.payment ?? "outside"}>
               <option value="outside">Fora do cartão (boleto, Pix, débito)</option>
-              <option value="card">No cartão (soma a categoria)</option>
+              <option value="card">No cartão (soma as compras ligadas)</option>
             </select>
           </label>
           <label>
             Categoria no cartão
-            <input name="category" maxLength={80} list="lista-categorias" placeholder="Ex.: Mercado…" />
+            <input name="category" maxLength={80} list="lista-categorias" placeholder="Opcional. Ex.: Supermercado…" />
           </label>
           <label>
             Dia do pagamento
