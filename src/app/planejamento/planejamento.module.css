@@ -1,0 +1,212 @@
+/* Planejamento: previsto x realizado, no formato da planilha. */
+
+.summary {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary th,
+.summary td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--rule);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.summary th {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--graphite);
+  border-bottom-color: var(--rule-strong);
+}
+
+.summary th:first-child,
+.summary td:first-child {
+  text-align: left;
+  padding-left: 0;
+  white-space: normal;
+}
+
+.summary td {
+  font-family: var(--font-figures);
+}
+
+.summary td:first-child {
+  font-family: var(--font-sans);
+}
+
+.summary tfoot td {
+  font-weight: 600;
+  border-bottom: none;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 8px;
+  vertical-align: -1px;
+}
+
+.g-fixas {
+  background: var(--c-fixed);
+}
+.g-lazer {
+  background: var(--s4);
+}
+.g-compras {
+  background: var(--s1);
+}
+.g-investimentos {
+  background: var(--s3);
+}
+
+/* Linhas do grupo: cada uma abre o formulário de edição. */
+.lines {
+  display: flex;
+  flex-direction: column;
+}
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, minmax(96px, 130px)) 20px;
+  gap: 4px 14px;
+  align-items: baseline;
+}
+
+.head {
+  font-size: 12.5px;
+  color: var(--graphite);
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.head span:not(:first-child),
+.row .fig {
+  text-align: right;
+}
+
+.sectionName {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--graphite);
+  padding: 16px 0 6px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sectionName .fig {
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-figures);
+}
+
+.item {
+  border-bottom: 1px solid var(--rule);
+  scroll-margin-top: 80px;
+}
+
+.item > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 9px 0;
+}
+
+.item > summary::-webkit-details-marker {
+  display: none;
+}
+
+.item > summary:hover {
+  background: color-mix(in srgb, var(--rule) 35%, transparent);
+}
+
+.item > summary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.item[open] > summary {
+  background: color-mix(in srgb, var(--highlight) 22%, transparent);
+}
+
+.fig {
+  font-family: var(--font-figures);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chev {
+  color: var(--graphite);
+  text-align: center;
+  transition: transform 0.15s;
+}
+
+.item[open] .chev {
+  transform: rotate(90deg);
+}
+
+.sub {
+  display: block;
+  font-size: 12.5px;
+  color: var(--graphite);
+}
+
+.editor {
+  padding: 14px 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.editorRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  align-items: flex-end;
+}
+
+.hint {
+  font-size: 12.5px;
+  color: var(--graphite);
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .head {
+    display: none;
+  }
+  .row {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 16px;
+  }
+  .row .name {
+    grid-column: 1 / -1;
+  }
+  .row .fig::before {
+    content: attr(data-label);
+    display: block;
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    color: var(--graphite);
+  }
+  /* No celular: grupo, previsto e realizado (a diferença está em cada grupo abaixo). */
+  .summary th:nth-child(3),
+  .summary td:nth-child(3),
+  .summary th:nth-child(5),
+  .summary td:nth-child(5) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chev {
+    transition: none;
+  }
+}

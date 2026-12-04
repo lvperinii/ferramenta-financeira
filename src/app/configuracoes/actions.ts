@@ -5,8 +5,9 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { accounts, budgets, cards, categories, categoryRules, connections, fixedExpenses, incomes } from "@/db/schema";
+import { accounts, cards, categoryRules, connections } from "@/db/schema";
 import { centsToMoney, parseUserAmount } from "@/lib/finance/core";
+import { ensureCategoryId } from "@/lib/categories";
 import { getSessionEmail } from "@/lib/session";
 import { getOrCreateUserId } from "@/lib/users";
 
@@ -33,8 +34,6 @@ const optionalText = (max = 80) =>
     .max(max)
     .transform((v) => (v === "" ? null : v));
 const day = z.coerce.number().int().min(1).max(31);
-const monthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mês no formato AAAA-MM");
-const optionalMonth = z.union([z.literal(""), monthInput]).transform((v) => (v === "" ? null : `${v}-01`));
 const amount = z.string().transform((v, ctx) => {
   const cents = parseUserAmount(v);
   if (cents === null) {
@@ -48,23 +47,6 @@ function parse<T extends z.ZodType>(schema: T, formData: FormData): z.infer<T> {
   const r = schema.safeParse(Object.fromEntries(formData));
   if (!r.success) fail(r.error.issues[0]?.message ?? "Dados inválidos.");
   return r.data;
-}
-
-async function categoryId(userId: string, name: string): Promise<string> {
-  const db = getDb();
-  const [inserted] = await db
-    .insert(categories)
-    .values({ userId, name })
-    .onConflictDoNothing({ target: [categories.userId, categories.name] })
-    .returning({ id: categories.id });
-  if (inserted) return inserted.id;
-  const [existing] = await db
-    .select({ id: categories.id })
-    .from(categories)
-    .where(and(eq(categories.userId, userId), eq(categories.name, name)))
-    .limit(1);
-  if (!existing) throw new Error("Categoria não encontrada");
-  return existing.id;
 }
 
 const uuid = () => z.uuid("Registro inválido.");
@@ -143,86 +125,6 @@ export async function removerCartao(formData: FormData): Promise<void> {
   refresh();
 }
 
-// ---------------------------------------------------------------- Contas fixas
-
-const fixedSchema = z.object({
-  name: text(),
-  amount,
-  dueDay: day,
-  category: text(),
-  startMonth: optionalMonth,
-  endMonth: optionalMonth,
-});
-
-export async function salvarContaFixa(formData: FormData): Promise<void> {
-  const userId = await requireUserId();
-  const v = parse(fixedSchema, formData);
-  if (v.startMonth && v.endMonth && v.endMonth < v.startMonth) fail("O mês final é anterior ao inicial.");
-  await getDb()
-    .insert(fixedExpenses)
-    .values({
-      userId,
-      name: v.name,
-      amount: v.amount,
-      dueDay: v.dueDay,
-      categoryId: await categoryId(userId, v.category),
-      startMonth: v.startMonth,
-      endMonth: v.endMonth,
-    });
-  refresh();
-}
-
-export async function removerContaFixa(formData: FormData): Promise<void> {
-  const userId = await requireUserId();
-  const { id } = parse(idOnly, formData);
-  await getDb().delete(fixedExpenses).where(and(eq(fixedExpenses.id, id), eq(fixedExpenses.userId, userId)));
-  refresh();
-}
-
-// ---------------------------------------------------------------- Renda
-
-const incomeSchema = z.object({ month: monthInput, amount, oneOff: z.literal("on").optional() });
-
-export async function salvarRenda(formData: FormData): Promise<void> {
-  const userId = await requireUserId();
-  const v = parse(incomeSchema, formData);
-  const oneOff = v.oneOff === "on";
-  await getDb()
-    .insert(incomes)
-    .values({ userId, month: `${v.month}-01`, amount: v.amount, oneOff })
-    .onConflictDoUpdate({ target: [incomes.userId, incomes.month, incomes.oneOff], set: { amount: v.amount } });
-  refresh();
-}
-
-export async function removerRenda(formData: FormData): Promise<void> {
-  const userId = await requireUserId();
-  const { id } = parse(idOnly, formData);
-  await getDb().delete(incomes).where(and(eq(incomes.id, id), eq(incomes.userId, userId)));
-  refresh();
-}
-
-// ---------------------------------------------------------------- Orçamento
-
-const budgetSchema = z.object({ category: text(), amount, month: monthInput });
-
-export async function salvarOrcamento(formData: FormData): Promise<void> {
-  const userId = await requireUserId();
-  const v = parse(budgetSchema, formData);
-  const catId = await categoryId(userId, v.category);
-  await getDb()
-    .insert(budgets)
-    .values({ userId, categoryId: catId, month: `${v.month}-01`, limitAmount: v.amount })
-    .onConflictDoUpdate({ target: [budgets.userId, budgets.categoryId, budgets.month], set: { limitAmount: v.amount } });
-  refresh();
-}
-
-export async function removerOrcamento(formData: FormData): Promise<void> {
-  const userId = await requireUserId();
-  const { id } = parse(idOnly, formData);
-  await getDb().delete(budgets).where(and(eq(budgets.id, id), eq(budgets.userId, userId)));
-  refresh();
-}
-
 // ---------------------------------------------------------------- Regras de categoria
 
 const ruleSchema = z.object({ matchType: z.enum(["description", "pluggy_category"]), pattern: text(), category: text() });
@@ -232,7 +134,7 @@ export async function salvarRegra(formData: FormData): Promise<void> {
   const v = parse(ruleSchema, formData);
   await getDb()
     .insert(categoryRules)
-    .values({ userId, matchType: v.matchType, pattern: v.pattern, categoryId: await categoryId(userId, v.category) });
+    .values({ userId, matchType: v.matchType, pattern: v.pattern, categoryId: await ensureCategoryId(userId, v.category) });
   refresh();
 }
 

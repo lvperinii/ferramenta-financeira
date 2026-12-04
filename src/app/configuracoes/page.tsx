@@ -4,9 +4,9 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { and, count, desc, eq, gte, isNotNull, max, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { accounts, billImports, budgets, cards, categories, categoryRules, connections, creditCardBills, fixedExpenses, incomes, transactions } from "@/db/schema";
-import { addDays, invertsTransaction, isBillPayment, matchesBillTotal, monthOf, parseCents } from "@/lib/finance/core";
-import { brlCents, dayLabel, monthLabel } from "@/lib/finance/format";
+import { accounts, billImports, cards, categories, categoryRules, connections, creditCardBills, transactions } from "@/db/schema";
+import { addDays, invertsTransaction, isBillPayment, matchesBillTotal, parseCents } from "@/lib/finance/core";
+import { brlCents, dayLabel } from "@/lib/finance/format";
 import { cardSignInversion, todaySaoPaulo } from "@/lib/finance/load";
 import { getSessionEmail } from "@/lib/session";
 import { getOrCreateUserId } from "@/lib/users";
@@ -14,18 +14,7 @@ import { AppHeader } from "../components/AppHeader";
 import { ConfirmSubmit, SubmitButton } from "../components/ConfirmSubmit";
 import ui from "../ui.module.css";
 import c from "./configuracoes.module.css";
-import {
-  removerCartao,
-  removerContaFixa,
-  removerOrcamento,
-  removerRegra,
-  removerRenda,
-  salvarCartao,
-  salvarContaFixa,
-  salvarOrcamento,
-  salvarRegra,
-  salvarRenda,
-} from "./actions";
+import { removerCartao, removerRegra, salvarCartao, salvarRegra } from "./actions";
 import { importarFatura, removerImportacao } from "./importar";
 
 function signLabel(sign: { single: boolean; installment: boolean } | undefined): string {
@@ -42,9 +31,7 @@ const stampFmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-di
 const SECTIONS = [
   { id: "cartoes", label: "Cartões" },
   { id: "importar", label: "Importar fatura" },
-  { id: "renda", label: "Renda" },
-  { id: "fixas", label: "Contas fixas" },
-  { id: "orcamento", label: "Orçamento" },
+  { id: "planejamento", label: "Planejamento" },
   { id: "categorias", label: "Categorias" },
   { id: "diagnostico", label: "Diagnóstico" },
 ] as const;
@@ -152,9 +139,8 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
   const userId = await getOrCreateUserId(email);
   const db = getDb();
   const erro = (await searchParams).erro;
-  const currentMonth = monthOf(todaySaoPaulo());
 
-  const [myCards, creditAccounts, fixed, myIncomes, myBudgets, rules, pluggyCats] = await Promise.all([
+  const [myCards, creditAccounts, myCategories, rules, pluggyCats] = await Promise.all([
     db.select().from(cards).where(eq(cards.userId, userId)).orderBy(cards.createdAt, cards.id),
     db
       .select({ id: accounts.id, name: accounts.name, connectorName: connections.connectorName })
@@ -162,19 +148,7 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
       .innerJoin(connections, eq(accounts.connectionId, connections.id))
       .where(and(eq(connections.userId, userId), eq(accounts.type, "CREDIT")))
       .orderBy(accounts.name),
-    db
-      .select({ id: fixedExpenses.id, name: fixedExpenses.name, amount: fixedExpenses.amount, dueDay: fixedExpenses.dueDay, startMonth: fixedExpenses.startMonth, endMonth: fixedExpenses.endMonth, category: categories.name })
-      .from(fixedExpenses)
-      .leftJoin(categories, eq(fixedExpenses.categoryId, categories.id))
-      .where(eq(fixedExpenses.userId, userId))
-      .orderBy(fixedExpenses.dueDay),
-    db.select().from(incomes).where(eq(incomes.userId, userId)).orderBy(desc(incomes.month)),
-    db
-      .select({ id: budgets.id, month: budgets.month, amount: budgets.limitAmount, category: categories.name })
-      .from(budgets)
-      .innerJoin(categories, eq(budgets.categoryId, categories.id))
-      .where(eq(budgets.userId, userId))
-      .orderBy(categories.name, desc(budgets.month)),
+    db.select({ name: categories.name }).from(categories).where(eq(categories.userId, userId)).orderBy(categories.name),
     db
       .select({ id: categoryRules.id, matchType: categoryRules.matchType, pattern: categoryRules.pattern, category: categories.name })
       .from(categoryRules)
@@ -290,8 +264,8 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
     <>
       <div className={ui.pageHead}>
         <div>
-          <h1>Cartões e orçamento</h1>
-          <p className={ui.lede}>O que o painel precisa saber: quando cada cartão fecha e vence, quanto entra por mês, o que você paga fora do cartão e quanto quer gastar por categoria.</p>
+          <h1>Cartões</h1>
+          <p className={ui.lede}>Quando cada cartão fecha e vence, faturas importadas, categorias automáticas e o diagnóstico das conexões.</p>
         </div>
       </div>
       {typeof erro === "string" && (
@@ -437,148 +411,14 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
             )}
           </section>
 
-          <section id="renda" className={c.block} aria-labelledby="h-renda">
+          <section id="planejamento" className={c.block} aria-labelledby="h-planejamento">
             <div className={ui.sectionHead}>
-              <h2 id="h-renda">Renda</h2>
-              <p className={ui.note}>Vale do mês informado em diante. Para 13º ou bônus, marque só neste mês.</p>
+              <h2 id="h-planejamento">Renda, contas fixas e orçamento</h2>
             </div>
-            {myIncomes.length > 0 && (
-              <table className={ui.table}>
-                <tbody>
-                  {myIncomes.map((i) => (
-                    <tr key={i.id}>
-                      <td>
-                        {i.oneOff ? "Só em " : "A partir de "}
-                        {monthLabel(monthOf(i.month))}
-                      </td>
-                      <td className={ui.num}>{brlCents(parseCents(i.amount))}</td>
-                      <td className={c.actionCell}>
-                        <Remove action={removerRenda} id={i.id} what="esta renda" />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <form action={salvarRenda} className={`${ui.form} ${c.inlineForm}`} autoComplete="off">
-              <label>
-                Mês
-                <input name="month" type="month" pattern="\d{4}-\d{2}" placeholder="AAAA-MM…" required defaultValue={currentMonth} />
-              </label>
-              <label>
-                Valor em reais
-                <input name="amount" inputMode="decimal" required placeholder="Ex.: 15.000,00…" />
-              </label>
-              <label className={ui.check}>
-                <input name="oneOff" type="checkbox" /> Só neste mês
-              </label>
-              <div>
-                <SubmitButton label="Salvar renda" />
-              </div>
-            </form>
-          </section>
-
-          <section id="fixas" className={c.block} aria-labelledby="h-fixas">
-            <div className={ui.sectionHead}>
-              <h2 id="h-fixas">Contas fixas</h2>
-              <p className={ui.note}>O que você paga fora do cartão todo mês.</p>
-            </div>
-            {fixed.length > 0 && (
-              <table className={ui.table}>
-                <tbody>
-                  {fixed.map((f) => (
-                    <tr key={f.id}>
-                      <td>
-                        {f.name}
-                        <span className={ui.cellSub}>
-                          {f.category ?? "Contas fixas"}, vence dia {f.dueDay}
-                          {f.startMonth ? `, de ${monthLabel(monthOf(f.startMonth))}` : ""}
-                          {f.endMonth ? ` até ${monthLabel(monthOf(f.endMonth))}` : ""}
-                        </span>
-                      </td>
-                      <td className={ui.num}>{brlCents(parseCents(f.amount))}</td>
-                      <td className={c.actionCell}>
-                        <Remove action={removerContaFixa} id={f.id} what={`a conta ${f.name}`} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <details className={c.add} open={fixed.length === 0}>
-              <summary>Adicionar conta fixa</summary>
-              <form action={salvarContaFixa} className={ui.form} autoComplete="off">
-                <label>
-                  Nome
-                  <input name="name" required maxLength={80} placeholder="Ex.: Aluguel…" />
-                </label>
-                <label>
-                  Valor em reais
-                  <input name="amount" inputMode="decimal" required placeholder="Ex.: 3.500,00…" />
-                </label>
-                <label>
-                  Dia do vencimento
-                  <input name="dueDay" type="number" inputMode="numeric" min={1} max={31} required />
-                </label>
-                <label>
-                  Categoria
-                  <input name="category" required maxLength={80} list="categorias" placeholder="Ex.: Moradia…" />
-                </label>
-                <label>
-                  Começa em (opcional)
-                  <input name="startMonth" type="month" pattern="\d{4}-\d{2}" placeholder="AAAA-MM…" />
-                </label>
-                <label>
-                  Termina em (opcional)
-                  <input name="endMonth" type="month" pattern="\d{4}-\d{2}" placeholder="AAAA-MM…" />
-                </label>
-                <div className={ui.formActions}>
-                  <SubmitButton label="Adicionar conta fixa" />
-                </div>
-              </form>
-            </details>
-          </section>
-
-          <section id="orcamento" className={c.block} aria-labelledby="h-orcamento">
-            <div className={ui.sectionHead}>
-              <h2 id="h-orcamento">Orçamento por categoria</h2>
-              <p className={ui.note}>Cada limite vale do mês informado até você definir outro.</p>
-            </div>
-            {myBudgets.length > 0 && (
-              <table className={ui.table}>
-                <tbody>
-                  {myBudgets.map((b) => (
-                    <tr key={b.id}>
-                      <td>
-                        {b.category}
-                        <span className={ui.cellSub}>a partir de {monthLabel(monthOf(b.month))}</span>
-                      </td>
-                      <td className={ui.num}>{brlCents(parseCents(b.amount))}</td>
-                      <td className={c.actionCell}>
-                        <Remove action={removerOrcamento} id={b.id} what={`o limite de ${b.category}`} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <form action={salvarOrcamento} className={`${ui.form} ${c.inlineForm}`} autoComplete="off">
-              <label>
-                Categoria
-                <input name="category" required maxLength={80} list="categorias" placeholder="Ex.: Restaurantes…" />
-              </label>
-              <label>
-                Limite por mês em reais
-                <input name="amount" inputMode="decimal" required placeholder="Ex.: 1.200,00…" />
-              </label>
-              <label>
-                A partir de
-                <input name="month" type="month" pattern="\d{4}-\d{2}" placeholder="AAAA-MM…" required defaultValue={currentMonth} />
-              </label>
-              <div>
-                <SubmitButton label="Salvar limite" />
-              </div>
-            </form>
+            <p className={ui.note}>
+              Agora ficam no <Link href="/planejamento">Planejamento</Link>: salário, o que você paga fora do cartão e quanto quer gastar por categoria no
+              cartão, mês a mês.
+            </p>
           </section>
 
           <section id="categorias" className={c.block} aria-labelledby="h-categorias">
@@ -731,11 +571,9 @@ async function Configuracoes({ searchParams }: { searchParams: SearchParams }) {
       </div>
 
       <datalist id="categorias">
-        {[...new Set([...myBudgets.map((b) => b.category), ...fixed.map((f) => f.category ?? ""), ...rules.map((r) => r.category)])]
-          .filter(Boolean)
-          .map((x) => (
-            <option key={x} value={x} />
-          ))}
+        {myCategories.map((x) => (
+          <option key={x.name} value={x.name} />
+        ))}
       </datalist>
       <datalist id="categorias-pluggy">
         {pluggyCats.map((x) => (
