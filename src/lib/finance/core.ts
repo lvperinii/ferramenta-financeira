@@ -638,3 +638,39 @@ export function invertsTransaction(sign: CardSign | undefined, totalInstallments
   if (!sign) return false;
   return (totalInstallments ?? 0) > 1 ? sign.installment : sign.single;
 }
+
+// ---------------------------------------------------------------- Régua do ciclo
+
+export type BillPoint = { dueOn: string; month: string; cents: number };
+
+export type CardTimeline = {
+  cardId: string;
+  name: string;
+  /** Fatura já fechada que ainda não venceu (se houver). */
+  closed: BillPoint | null;
+  /** Fechamento do ciclo aberto. */
+  closesOn: string;
+  /** Fatura em aberto: vencimento e o que já foi lançado nela. */
+  open: BillPoint;
+};
+
+/** Para a régua do ciclo: em cada cartão, a fatura fechada a vencer e a fatura aberta. */
+export function cardTimelines(cards: CardRules[], entries: Entry[], today: string): CardTimeline[] {
+  const total = (cardId: string, month: string) =>
+    entries.filter((e) => e.cardId === cardId && e.month === month).reduce((a, e) => a + e.cents, 0);
+  return cards.map((card) => {
+    const cycle = cycleProgress(today, card);
+    const openDue = dueForClosing(cycle.end, card);
+    const prevClosing = addDays(cycle.start, -1);
+    const closedDue = dueForClosing(prevClosing, card);
+    const closed =
+      closedDue >= today ? { dueOn: closedDue, month: monthOf(closedDue), cents: total(card.id, monthOf(closedDue)) } : null;
+    return {
+      cardId: card.id,
+      name: card.name,
+      closed,
+      closesOn: cycle.end,
+      open: { dueOn: openDue, month: monthOf(openDue), cents: total(card.id, monthOf(openDue)) },
+    };
+  });
+}

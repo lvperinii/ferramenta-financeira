@@ -9,6 +9,7 @@ import {
   type CardTransaction,
   cardEntries,
   cardsToday,
+  cardTimelines,
   cycleProgress,
   dueDateInMonth,
   categorize,
@@ -288,5 +289,28 @@ describe("sinal por tipo de lançamento (caso Bradesco)", () => {
   it("ajuste manual vale para os dois grupos", () => {
     assert.deepEqual(cardSignFor("inverted", { singlePositive: 0, singleNegative: 9, installmentPositive: 0, installmentNegative: 9 }), { single: true, installment: true });
     assert.deepEqual(cardSignFor("normal", { singlePositive: 9, singleNegative: 0, installmentPositive: 9, installmentNegative: 0 }), { single: false, installment: false });
+  });
+});
+
+describe("régua do ciclo", () => {
+  it("fatura fechada a vencer e fatura aberta", () => {
+    const real = cardEntries(
+      [
+        tx({ id: "x1", date: "2026-11-20", amountCents: -10000 }), // fecha 25/11 -> vence 05/12
+        tx({ id: "x2", date: "2026-11-30", amountCents: -2500 }), // fecha 25/12 -> vence 05/01
+      ],
+      cards,
+    );
+    const [a, b] = cardTimelines([A, B], real, "2026-12-04");
+    assert.deepEqual(a.closed, { dueOn: "2026-12-05", month: "2026-12", cents: 10000 });
+    assert.equal(a.closesOn, "2026-12-25");
+    assert.deepEqual(a.open, { dueOn: "2027-01-05", month: "2027-01", cents: 2500 });
+    // Cartão B fechou 03/12 e vence 10/12; ciclo aberto fecha 03/01 e vence 10/01.
+    assert.equal(b.closed?.dueOn, "2026-12-10");
+    assert.equal(b.closesOn, "2027-01-03");
+  });
+  it("sem fatura fechada pendente depois do vencimento", () => {
+    const [a] = cardTimelines([A], [], "2026-12-06");
+    assert.equal(a.closed, null);
   });
 });
