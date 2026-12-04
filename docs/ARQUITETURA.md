@@ -198,7 +198,7 @@ dinheiro sai), não pelo mês da compra — o dono usa o prazo do cartão de pro
   da Pluggy → a própria categoria da Pluggy.
 - Dinheiro em centavos inteiros (`parseCents`/`centsToMoney`, conversão por texto).
 - `load.ts` (servidor): lê tudo do usuário logado e monta os lançamentos.
-- Painel (`/orcamento`, "Painel do cartão"): fatura da competência em destaque,
+- Painel (`/`; `/orcamento` redireciona): fatura da competência em destaque,
   KPIs (renda, fixas, sobra, renda comprometida), faturas por cartão nos próximos
   12 meses (colunas empilhadas + linha "renda − fixas"), orçamento por categoria
   (medidores separando parcelas antigas), compras por dia (30 dias), cartões hoje
@@ -209,7 +209,7 @@ dinheiro sai), não pelo mês da compra — o dono usa o prazo do cartão de pro
   categórica validada com o validador da skill dataviz contra as superfícies do
   app nos dois temas; cada gráfico tem legenda, tooltip e "Ver tabela". A cor de
   cada cartão segue a ordem de cadastro, nunca a posição num ranking.
-- Páginas: `/orcamento` (painel) e `/configuracoes` (cartões, renda, contas fixas,
+- Páginas: `/` (painel), `/conexoes` e `/configuracoes` (cartões, renda, contas fixas,
   limites, regras); Server Actions em `app/configuracoes/actions.ts` conferem a
   sessão, validam com zod e filtram toda escrita pelo usuário.
 
@@ -257,9 +257,12 @@ ser disparado manualmente na aba Actions. Migrações grandes: testar antes num
 ```
 src/
   app/
-    page.tsx                         painel (protegido)
-    orcamento/page.tsx               orçamento por competência, comprometimento futuro
-    configuracoes/                   cartões, renda, contas fixas, limites, regras
+    page.tsx                         Painel (página inicial): régua do ciclo, mês, gráficos
+    conexoes/page.tsx                bancos conectados, contas, últimos lançamentos
+    configuracoes/                   cartões, renda, contas fixas, limites, regras, diagnóstico
+    components/painel/               CycleRuler, StackedColumns (SVG), TooltipLayer
+    components/AppHeader.tsx         cabeçalho e navegação
+    globals.css, ui.module.css       base visual e peças compartilhadas
     login/page.tsx                   login com Google
     api/auth/[...nextauth]/route.ts  rotas do Auth.js
     api/pluggy/connect-token/        cria connect token
@@ -308,3 +311,15 @@ docs/                                arquitetura e plano
 | Limites dos planos gratuitos de Vercel e Neon | **[verificar]** antes da produção |
 | `next-auth` v5 ainda em beta | Acompanhar releases; Dependabot ajuda |
 | Next.js 16 mudou convenções (ex.: `middleware` → `proxy`) | Seguir `node_modules/next/dist/docs/` |
+
+## 9. Design
+
+Direção "papel de extrato": fundo `#f4f6f1`, tinta azul-marinho `#17212b`,
+réguas finas no lugar de caixas e um único destaque em marca-texto `#f2d544`
+(hoje na régua, item ativo do menu, mês escolhido, melhor cartão). Fontes IBM
+Plex Sans e Plex Sans Condensed (números), hospedadas no app via `@fontsource`
+(CSP `font-src 'self'`). Contraste de texto >= 4,5:1 nos dois temas. Elemento
+central: a régua do ciclo (`CycleRuler`), uma faixa por cartão com a fatura
+fechada a vencer, o fechamento e a fatura aberta. Skills usadas:
+`frontend-design` (plano e revisão), `dataviz` (gráficos e paleta validada) e
+`web-design-guidelines` (auditoria de UX e acessibilidade).

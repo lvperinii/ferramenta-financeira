@@ -1,0 +1,121 @@
+.layout {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 40px;
+  margin-top: 12px;
+}
+
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+/* Índice lateral: fica visível enquanto a página rola */
+.toc {
+  position: sticky;
+  top: 16px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 22px;
+}
+
+.toc a {
+  padding: 5px 10px;
+  border-radius: 6px;
+  text-decoration: none;
+  color: var(--graphite);
+}
+
+.toc a:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--rule) 60%, transparent);
+}
+
+@media (max-width: 860px) {
+  .toc {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 12px 0 0;
+  }
+}
+
+.content {
+  min-width: 0;
+}
+
+.block {
+  padding: 22px 0 28px;
+  border-top: 1px solid var(--rule);
+  scroll-margin-top: 16px;
+}
+
+.block:first-child {
+  border-top: none;
+}
+
+.item {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.itemHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.edit,
+.add {
+  margin-top: 10px;
+}
+
+.edit > summary,
+.add > summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 4px;
+}
+
+.edit[open] > summary,
+.add[open] > summary {
+  margin-bottom: 14px;
+}
+
+.add {
+  margin-top: 16px;
+}
+
+.advanced {
+  grid-column: 1 / -1;
+  color: var(--graphite);
+  font-size: 14px;
+}
+
+.advanced > summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.inline {
+  display: inline;
+}
+
+.inlineForm {
+  margin-top: 16px;
+}
+
+.actionCell {
+  text-align: right;
+  width: 1%;
+  white-space: nowrap;
+}

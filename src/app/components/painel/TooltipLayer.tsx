@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useCallback, useRef, useState } from "react";
-import styles from "../dashboard.module.css";
+import styles from "../../painel.module.css";
 
 /** Conteúdo serializado em `data-tip` nas marcas dos gráficos (gerado no servidor). */
 export type TipData = { t: string; r: [color: string | null, label: string, value: string][] };

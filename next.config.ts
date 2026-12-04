@@ -36,6 +36,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  async redirects() {
+    // O painel virou a página inicial; links antigos continuam funcionando (a query string é mantida).
+    return [{ source: "/orcamento", destination: "/", permanent: false }];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

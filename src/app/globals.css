@@ -1,26 +1,48 @@
+/*
+ * Base visual: "papel de extrato" + tinta de caneta + marca-texto.
+ * Contrastes de texto conferidos (todos >= 4,5:1 nos dois modos).
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-  --surface: #f6f7f9;
-  --border: #d9dde3;
-  --accent: #1f6feb;
-  --accent-contrast: #ffffff;
-  --muted: #5f6b7a;
-  --negative: #c62828;
-  --positive: #1b7f3b;
+  color-scheme: light;
+  --paper: #f4f6f1;
+  --surface-raised: #fbfcf9;
+  --ink: #17212b;
+  --graphite: #5b6670;
+  --rule: #d9ded6;
+  --rule-strong: #bcc4ba;
+  --highlight: #f2d544;
+  --on-highlight: #17212b;
+  --negative: #b42f2f;
+  --positive: #1e7a45;
+  --warning-text: #8a5a0b;
+
+  /* Nomes antigos, mantidos para componentes existentes. */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --surface: var(--surface-raised);
+  --border: var(--rule);
+  --muted: var(--graphite);
+  --accent: var(--ink);
+  --accent-contrast: var(--paper);
+
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-figures: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0f1115;
-    --foreground: #ececec;
-    --surface: #171a21;
-    --border: #2c313b;
-    --accent: #4c8dff;
-    --accent-contrast: #0f1115;
-    --muted: #9aa4b2;
-    --negative: #ff6b6b;
-    --positive: #4cc77a;
+    color-scheme: dark;
+    --paper: #10161d;
+    --surface-raised: #161e27;
+    --ink: #e6eae3;
+    --graphite: #a3adb5;
+    --rule: #26303a;
+    --rule-strong: #364250;
+    --highlight: #e5c83a;
+    --on-highlight: #10161d;
+    --negative: #ef6b6b;
+    --positive: #5cc28a;
+    --warning-text: #e0a84a;
   }
 }
 
@@ -34,9 +56,65 @@ body {
   padding: 0;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--font-sans);
+  font-size: 15px;
   line-height: 1.5;
+  touch-action: manipulation;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: inherit;
+}
+
+/* Foco do teclado sempre visível: anel de tinta com halo marca-texto. */
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--highlight) 55%, transparent);
+  border-radius: 4px;
+}
+
+select {
+  background-color: var(--surface-raised);
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -40px;
+  padding: 8px 12px;
+  background: var(--highlight);
+  color: var(--on-highlight);
+  z-index: 100;
+  border-radius: 6px;
+}
+
+.skip-link:focus {
+  top: 8px;
 }
