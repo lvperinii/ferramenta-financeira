@@ -1,10 +1,10 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { categories, planActuals, planAmounts, planLines } from "@/db/schema";
+import { categories, planActuals, planAmounts, planAssignments, planLines, planMemory } from "@/db/schema";
 import { monthOf, parseCents } from "./core";
 import { translateCategory } from "./categories-pt";
-import { isPlanGroup, type PlanLine } from "./plan";
+import { isPlanGroup, type PlanAssignments, type PlanLine } from "./plan";
 
 /** Todas as linhas do planejamento do usuário, com valores e realizados. Toda consulta filtra por `userId`. */
 export async function loadPlanLines(userId: string): Promise<PlanLine[]> {
@@ -52,4 +52,18 @@ export async function loadPlanLines(userId: string): Promise<PlanLine[]> {
     amounts: amounts.filter((a) => a.lineId === r.id).map((a) => ({ month: monthOf(a.month), cents: parseCents(a.amount) })),
     actuals: new Map(actuals.filter((a) => a.lineId === r.id).map((a) => [monthOf(a.month), parseCents(a.amount)])),
   }));
+}
+
+/** Escolhas feitas compra a compra e a memória por estabelecimento. Filtra por `userId`. */
+export async function loadPlanAssignments(userId: string): Promise<PlanAssignments> {
+  const db = getDb();
+  const [manual, memory] = await Promise.all([
+    db.select({ txKey: planAssignments.txKey, lineId: planAssignments.lineId }).from(planAssignments).where(eq(planAssignments.userId, userId)),
+    db
+      .select({ key: planMemory.merchantKey, lineId: planMemory.lineId })
+      .from(planMemory)
+      .where(eq(planMemory.userId, userId))
+      .orderBy(desc(planMemory.updatedAt)),
+  ]);
+  return { manual: new Map(manual.map((m) => [m.txKey, m.lineId])), memory };
 }

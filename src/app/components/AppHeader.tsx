@@ -5,6 +5,7 @@ import ui from "../ui.module.css";
 const LINKS = [
   { href: "/", label: "Painel" },
   { href: "/planejamento", label: "Planejamento" },
+  { href: "/faturas", label: "Faturas" },
   { href: "/configuracoes", label: "Cartões" },
   { href: "/conexoes", label: "Conexões" },
 ] as const;

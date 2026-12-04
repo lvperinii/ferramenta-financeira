@@ -34,8 +34,8 @@ import {
   type SignMode,
   valueForMonth,
 } from "./core";
-import { type PlanLine, planBudgets, planFixedEntries } from "./plan";
-import { loadPlanLines } from "./plan-load";
+import { type PlanAssignments, type PlanLine, planBudgets, planFixedEntries } from "./plan";
+import { loadPlanAssignments, loadPlanLines } from "./plan-load";
 
 function toSignMode(v: string | null | undefined): SignMode {
   return v === "normal" || v === "inverted" ? v : "auto";
@@ -115,6 +115,8 @@ export type FinanceData = {
   budgetsFor: (month: string) => Map<string, number>;
   /** Linhas do planejamento (renda vem de `incomeFor`). */
   plan: PlanLine[];
+  /** Compras ligadas a linhas do planejamento e memória por estabelecimento. */
+  planAssign: PlanAssignments;
 };
 
 /** Carrega tudo do usuário e monta os lançamentos por competência. Toda consulta filtra por `userId`. */
@@ -259,7 +261,7 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
   const real = cardEntries(cardTxs, new Map(cardRules.map((c) => [c.id, c])));
 
   const months = Array.from({ length: 26 }, (_, i) => addMonths(currentMonth, i - 13));
-  const plan = await loadPlanLines(userId);
+  const [plan, planAssign] = await Promise.all([loadPlanLines(userId), loadPlanAssignments(userId)]);
   const fixed = planFixedEntries(plan, months);
 
   const incomeValues: MonthlyValue[] = (await db.select().from(incomes).where(eq(incomes.userId, userId))).map((i) => ({
@@ -333,5 +335,6 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
     incomeFor: (month) => valueForMonth(incomeValues, month),
     budgetsFor: (month) => planBudgets(plan, month),
     plan,
+    planAssign,
   };
 }

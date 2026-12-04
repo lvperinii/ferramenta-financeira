@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Entry } from "../src/lib/finance/core.ts";
-import { type PlanLine, planBudgets, planFixedEntries, planForMonth } from "../src/lib/finance/plan.ts";
+import { type PlanLine, SUGGESTION_THRESHOLD, assignEntries, merchantKey, merchantSimilarity, planBudgets, planFixedEntries, planForMonth } from "../src/lib/finance/plan.ts";
 
 // Dados FICTÍCIOS.
 
@@ -88,5 +88,54 @@ describe("planejamento", () => {
     const v = planForMonth(lines, [entry("2026-12", "Mercado", 1000, "fixed")], "2026-12", 0);
     assert.equal(v.groups[0].sections[0].rows[1].actualCents, 0);
     assert.equal(v.groups[0].incomePercent, null);
+  });
+});
+
+describe("memória das compras", () => {
+  it("chave do estabelecimento ignora acentos, parcela e números", () => {
+    assert.equal(merchantKey("Padaria São João PARC 02/10"), "PADARIA SAO JOAO");
+    assert.equal(merchantKey("IFOOD *RESTAURANTE 123"), "IFOOD RESTAURANTE");
+    assert.equal(merchantKey("Loja X Parcela 3 de 6"), "LOJA X");
+  });
+  it("parecença: mesma primeira palavra ou muitas palavras em comum", () => {
+    assert.ok(merchantSimilarity("IFOOD RESTAURANTE A", "IFOOD RESTAURANTE B") >= SUGGESTION_THRESHOLD);
+    assert.ok(merchantSimilarity("POSTO SHELL CENTRO", "MERCADO CENTRO") < SUGGESTION_THRESHOLD);
+  });
+  const e = (id: string, description: string, category: string, cents: number) => ({ ...entry("2026-12", category, cents), id, description });
+  const entries = [
+    e("t1", "PADARIA BOA", "Outros", 1000),
+    e("t2", "IFOOD *PIZZA NOVA", "Delivery de comida", 5000),
+    e("t3", "MERCADO PERTO", "Mercado", 20000),
+    e("t4", "LOJA SEM REGRA", "Eletrônicos", 7000),
+    e("t5#p2", "CURSO ONLINE 02/06", "Educação", 3000),
+  ];
+  const assign = {
+    manual: new Map([["t5", "inv"]]),
+    memory: [
+      { key: "PADARIA BOA", lineId: "mercado" },
+      { key: "IFOOD PIZZA VELHA", lineId: "rest" },
+    ],
+  };
+  it("escolha manual, memória exata, sugestão, categoria e fora do plano", () => {
+    const a = assignEntries(entries, lines, "2026-12", assign);
+    assert.deepEqual(
+      ["t1", "t2", "t3", "t4", "t5#p2"].map((id) => [id, a.get(id)?.lineId, a.get(id)?.source]),
+      [
+        ["t1", "mercado", "memory"],
+        ["t2", "rest", "suggested"],
+        ["t3", "mercado", "category"],
+        ["t4", null, "none"],
+        ["t5#p2", "inv", "manual"],
+      ],
+    );
+  });
+  it("realizado das linhas segue as compras ligadas a elas", () => {
+    const v = planForMonth(lines, entries, "2026-12", 0, assign);
+    const row = (id: string) => v.groups.flatMap((g) => g.sections.flatMap((s) => s.rows)).find((r) => r.line.id === id);
+    assert.equal(row("mercado")?.actualCents, 21000);
+    assert.equal(row("rest")?.actualCents, 5000);
+    // Linha paga fora com compra do cartão ligada: vale a compra.
+    assert.equal(row("inv")?.actualCents, 3000);
+    assert.equal(v.unplannedCardCents, 7000);
   });
 });

@@ -250,6 +250,8 @@ Definido em `src/db/schema.ts`:
 | `plan_lines` | Linhas do planejamento: grupo, seção, nome, cartão/fora, categoria, meses de vigência | — |
 | `plan_amounts` | Previsto de uma linha, vale a partir de `month` | `(line_id, month)` |
 | `plan_actuals` | Realizado digitado de uma linha num mês | `(line_id, month)` |
+| `plan_assignments` | Linha do planejamento escolhida para uma compra (`tx_key`: id da transação ou `imp:<id>`) | `(user_id, tx_key)` |
+| `plan_memory` | Memória: estabelecimento normalizado → última linha escolhida | `(user_id, merchant_key)` |
 | `incomes` | Renda a partir de um mês, ou só num mês (`one_off`) | `(user_id, month, one_off)` |
 | `category_rules` | Descrição/categoria Pluggy → categoria própria | — |
 | `webhook_events` | Avisos recebidos | `event_id` |
@@ -270,6 +272,7 @@ src/
     page.tsx                         Painel (página inicial): régua do ciclo, mês, gráficos
     conexoes/page.tsx                bancos conectados, contas, últimos lançamentos
     planejamento/                    salário, previsto x realizado por grupo/seção/linha
+    faturas/                         compras de cada cartão e a linha do planejamento de cada uma
     configuracoes/                   cartões, faturas importadas, regras, diagnóstico
     components/painel/               CycleRuler, StackedColumns (SVG), TooltipLayer
     components/AppHeader.tsx         cabeçalho e navegação
@@ -367,9 +370,9 @@ O planejamento (`/planejamento`) é a única fonte de renda, contas fixas e
 limites por categoria. Grupos fixos: Despesas fixas, Lazer, Compras e
 aquisições, Investimentos; seções livres (Casa, Bem estar…).
 
-- Cada linha é paga **no cartão** (o realizado é a soma dos gastos da
-  categoria nas faturas que vencem no mês; uma categoria só pode estar em uma
-  linha do cartão) ou **fora do cartão** (o realizado é o previsto, ou o valor
+- Cada linha é paga **no cartão** (o realizado é a soma das compras ligadas a
+  ela nas faturas que vencem no mês, ver seção 13; a categoria é opcional e
+  só pode estar em uma linha do cartão) ou **fora do cartão** (o realizado é o previsto, ou o valor
   digitado naquele mês; vira lançamento "fixo" no painel).
 - O previsto vale a partir do mês em que foi digitado até a próxima mudança.
   Remover uma linha encerra ela no mês anterior; os meses passados ficam como estavam.
@@ -387,3 +390,28 @@ planejamento), em Conexões e ao gravar categorias (`ensureCategoryId`). Nome
 sem tradução conhecida aparece em Cartões → Categorias automáticas, com um campo
 para traduzir (cria uma regra "a categoria do banco é"). Regras por categoria do
 banco aceitam o nome em inglês ou em português.
+
+## 13. Faturas e memória das compras
+
+`/faturas` mostra a fatura de um cartão num mês (competência = vencimento) e,
+em cada compra, um seletor com as linhas ativas do planejamento, agrupadas por
+grupo e seção. Escolher a linha define grupo e seção.
+
+Ordem de decisão (`assignEntries`, em `plan.ts`, puro e testado):
+
+1. **escolhido por você**: `plan_assignments` da própria compra. Parcelas
+   previstas (`<id>#pN`) usam a escolha da compra original (`txKeyOf`).
+2. **memória**: o estabelecimento normalizado (`merchantKey`: maiúsculas, sem
+   acentos, números nem marcas de parcela) já tem linha em `plan_memory`.
+3. **sugestão · confira**: estabelecimento parecido (`merchantSimilarity`,
+   Jaccard das palavras; mesma primeira palavra com 4+ letras conta como
+   parecido) acima de `SUGGESTION_THRESHOLD`. Aplicado ao planejamento, mas
+   marcado para revisar; "Confirmar" grava como escolha.
+4. **pela categoria**: a categoria da compra é a de uma linha do cartão.
+5. **sem linha**: fica em "No cartão, fora do planejamento".
+
+Escolher uma linha grava a escolha da compra e atualiza a memória (a correção
+mais recente vence). Escolher "Fora do planejamento" apaga a escolha e esquece
+o estabelecimento. As ações conferem que a compra (Pluggy ou importada), o
+cartão e a linha são do usuário logado; "Confirmar sugestões" recalcula no
+servidor, sem confiar no formulário. Valores nunca vão na URL.
