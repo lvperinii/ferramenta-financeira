@@ -32,6 +32,8 @@ import {
   invertsTransaction,
   matchesBillTotal,
   type SignMode,
+  type SkippedCredit,
+  skippedPayments,
   valueForMonth,
 } from "./core";
 import { type PlanAssignments, type PlanLine, planBudgets, planFixedEntries } from "./plan";
@@ -100,6 +102,20 @@ export type CardInfo = {
   usedEstimated: boolean;
 };
 
+/** Fatura como o banco enviou pelo Open Finance (para conferência). */
+export type BankBill = { dueDate: string; closingDate: string | null; totalCents: number | null };
+
+/** O que o banco informou de cada cartão, para conferir com o que o sistema calculou. */
+export type CardAudit = {
+  bills: BankBill[];
+  /** Saldo do cartão informado pelo banco (null sem conta ligada). */
+  balanceCents: number | null;
+  /** Última coleta da conexão do cartão. */
+  syncedAt: Date | null;
+  sign: CardSign | null;
+  skipped: SkippedCredit[];
+};
+
 export type FinanceData = {
   today: string;
   /** Total oficial das faturas fechadas: cartão -> competência -> centavos. */
@@ -117,6 +133,8 @@ export type FinanceData = {
   plan: PlanLine[];
   /** Compras ligadas a linhas do planejamento e memória por estabelecimento. */
   planAssign: PlanAssignments;
+  /** Dados do banco por cartão, para a conferência das faturas. */
+  audit: Map<string, CardAudit>;
 };
 
 /** Carrega tudo do usuário e monta os lançamentos por competência. Toda consulta filtra por `userId`. */
@@ -128,7 +146,13 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
   const myCards = await db.select().from(cards).where(eq(cards.userId, userId)).orderBy(cards.createdAt, cards.id);
 
   const creditAccounts = await db
-    .select({ id: accounts.id, name: accounts.name, balance: accounts.balance, creditLimit: accounts.creditLimit })
+    .select({
+      id: accounts.id,
+      name: accounts.name,
+      balance: accounts.balance,
+      creditLimit: accounts.creditLimit,
+      syncedAt: connections.pluggyUpdatedAt,
+    })
     .from(accounts)
     .innerJoin(connections, eq(accounts.connectionId, connections.id))
     .where(and(eq(connections.userId, userId), eq(accounts.type, "CREDIT")));
@@ -153,12 +177,27 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
 
   const linkedAccountIds = [...cardByAccount.keys()];
   let cardTxs: CardTransaction[] = [];
+  let inverted = new Map<string, CardSign>();
+  const bankBills = new Map<string, BankBill[]>();
   if (linkedAccountIds.length > 0) {
     const since = `${addMonths(currentMonth, -13)}-01`;
     const billList = await db
-      .select({ pluggyBillId: creditCardBills.pluggyBillId, accountId: creditCardBills.accountId, dueDate: creditCardBills.dueDate, total: creditCardBills.totalAmount })
+      .select({
+        pluggyBillId: creditCardBills.pluggyBillId,
+        accountId: creditCardBills.accountId,
+        dueDate: creditCardBills.dueDate,
+        closingDate: creditCardBills.closingDate,
+        total: creditCardBills.totalAmount,
+      })
       .from(creditCardBills)
       .where(inArray(creditCardBills.accountId, linkedAccountIds));
+    for (const b of billList) {
+      const cardId = cardByAccount.get(b.accountId);
+      if (!cardId) continue;
+      const list = bankBills.get(cardId) ?? [];
+      list.push({ dueDate: b.dueDate, closingDate: b.closingDate, totalCents: b.total === null ? null : Math.abs(parseCents(b.total)) });
+      bankBills.set(cardId, list);
+    }
     const billDue = new Map(billList.map((b) => [b.pluggyBillId, b.dueDate]));
     // Totais das faturas de cada conta: um crédito com esse valor é o pagamento dela.
     const billTotalsByAccount = new Map<string, number[]>();
@@ -185,7 +224,7 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
       .from(transactions)
       .leftJoin(categories, and(eq(transactions.categoryId, categories.id), eq(categories.userId, userId)))
       .where(and(inArray(transactions.accountId, linkedAccountIds), gte(transactions.date, since)));
-    const inverted = await cardSignInversion(userId);
+    inverted = await cardSignInversion(userId);
     cardTxs = rows.map((r) => {
       const amountCents = invertsTransaction(inverted.get(r.accountId), r.totalInstallments) ? -parseCents(r.amount) : parseCents(r.amount);
       return {
@@ -258,7 +297,9 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
     installmentDateMode: c.installmentDateMode === "posting" ? "posting" : "purchase",
     rewards: c.rewards,
   }));
-  const real = cardEntries(cardTxs, new Map(cardRules.map((c) => [c.id, c])));
+  const rulesMap = new Map(cardRules.map((c) => [c.id, c]));
+  const real = cardEntries(cardTxs, rulesMap);
+  const skipped = skippedPayments(cardTxs, rulesMap);
 
   const months = Array.from({ length: 26 }, (_, i) => addMonths(currentMonth, i - 13));
   const [plan, planAssign] = await Promise.all([loadPlanLines(userId), loadPlanAssignments(userId)]);
@@ -323,7 +364,24 @@ export async function loadFinance(userId: string): Promise<FinanceData> {
     }),
   );
 
+  const audit = new Map<string, CardAudit>(
+    myCards.map((c) => {
+      const acc = c.accountId ? accountById.get(c.accountId) : undefined;
+      return [
+        c.id,
+        {
+          bills: (bankBills.get(c.id) ?? []).sort((a, b) => b.dueDate.localeCompare(a.dueDate)),
+          balanceCents: acc ? parseCents(acc.balance) : null,
+          syncedAt: acc?.syncedAt ?? null,
+          sign: acc ? (inverted.get(acc.id) ?? null) : null,
+          skipped: skipped.filter((x) => x.cardId === c.id),
+        },
+      ];
+    }),
+  );
+
   return {
+    audit,
     today,
     billTotals,
     dataAsOf,

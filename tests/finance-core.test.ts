@@ -32,6 +32,7 @@ import {
   matchesBillTotal,
   valueForMonth,
   outstandingCents,
+  skippedPayments,
 } from "../src/lib/finance/core.ts";
 
 const A: CardRules = { id: "a", name: "Cartão A", closingDay: 25, dueDay: 5, closingDayGoesTo: "next", installmentDateMode: "purchase" };
@@ -399,5 +400,39 @@ describe("limite usado estimado", () => {
   });
   it("depois do vencimento do mês, conta só as seguintes", () => {
     assert.equal(outstandingCents(entries, card, "2026-12-18"), 20000);
+  });
+});
+
+describe("conferência da fatura", () => {
+  it("marca se o mês veio da fatura do banco ou da regra de fechamento", () => {
+    const out = cardEntries(
+      [tx({ id: "1", date: "2026-03-10", amountCents: -1000, billDueDate: "2026-05-05" }), tx({ id: "2", date: "2026-03-10", amountCents: -2000 })],
+      cards,
+    );
+    assert.deepEqual(
+      out.map((e) => [e.id, e.month, e.monthBy]),
+      [
+        ["1", "2026-05", "bill"],
+        ["2", "2026-04", "rule"],
+      ],
+    );
+  });
+  it("lista os créditos tratados como pagamento, com o motivo", () => {
+    const list = skippedPayments(
+      [
+        tx({ id: "p", date: "2026-03-10", amountCents: 50000, description: "PAGAMENTO RECEBIDO" }),
+        tx({ id: "v", date: "2026-03-11", amountCents: 30000, description: "CREDITO", billPayment: true }),
+        tx({ id: "e", date: "2026-03-12", amountCents: 1000, description: "ESTORNO LOJA" }),
+        tx({ id: "c", date: "2026-03-12", amountCents: -1000 }),
+      ],
+      cards,
+    );
+    assert.deepEqual(
+      list.map((x) => [x.id, x.reason, x.month]),
+      [
+        ["p", "descrição", "2026-04"],
+        ["v", "valor", "2026-04"],
+      ],
+    );
   });
 });

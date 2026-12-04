@@ -252,3 +252,65 @@
     max-width: none;
   }
 }
+
+/* Conferência com o banco. */
+.audit {
+  margin: 16px 0 4px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--surface-raised);
+}
+
+.audit > summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  font-weight: 600;
+}
+
+.audit > summary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.auditBody {
+  padding: 0 14px 14px;
+}
+
+.auditBody h3 {
+  font-size: 15px;
+  margin: 16px 0 6px;
+}
+
+.auditBody p {
+  margin: 6px 0;
+}
+
+.auditTable {
+  max-width: 560px;
+}
+
+.auditTable caption {
+  text-align: left;
+  padding-bottom: 4px;
+}
+
+.auditTable th[scope="row"] {
+  font-weight: 400;
+  text-align: left;
+}
+
+.auditTable tfoot th,
+.auditTable tfoot td {
+  font-weight: 600;
+  border-top: 1px solid var(--rule-strong);
+}
+
+.auditNotes {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+
+.auditNotes li + li {
+  margin-top: 4px;
+}

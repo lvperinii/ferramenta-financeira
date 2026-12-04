@@ -28,17 +28,7 @@ function HiddenFields({ h }: { h: Hidden }) {
 }
 
 /** Seletor que envia ao mudar; "Criar nova linha…" abre o formulário em vez de enviar. */
-function PickSelect({
-  defaultValue,
-  label,
-  options,
-  onCreate,
-}: {
-  defaultValue: string;
-  label: string;
-  options: OptionGroup[];
-  onCreate: () => void;
-}) {
+function PickSelect({ defaultValue, label, options, onCreate }: { defaultValue: string; label: string; options: OptionGroup[]; onCreate: () => void }) {
   const { pending } = useFormStatus();
   return (
     <select
@@ -110,12 +100,7 @@ export function LinePicker({
           }}
         />
         {suggested && current && (
-          <button
-            type="submit"
-            name="lineId"
-            value={current}
-            className={ui.linkButton}
-          >
+          <button type="submit" name="lineId" value={current} className={ui.linkButton}>
             Confirmar
           </button>
         )}
@@ -126,30 +111,15 @@ export function LinePicker({
         </noscript>
       </form>
       {open && (
-        <form
-          action={create}
-          className={f.create}
-          aria-label={`Nova linha para ${description}`}
-        >
+        <form action={create} className={f.create} aria-label={`Nova linha para ${description}`}>
           <HiddenFields h={hidden} />
           <label>
             Nome da linha
-            <input
-              ref={nameRef}
-              name="name"
-              required
-              maxLength={80}
-              placeholder="Ex.: Assinaturas"
-            />
+            <input ref={nameRef} name="name" required maxLength={80} placeholder="Ex.: Assinaturas" />
           </label>
           <label>
             Grupo
-            <select
-              name="group"
-              required
-              value={group}
-              onChange={(e) => setGroup(e.currentTarget.value)}
-            >
+            <select name="group" required value={group} onChange={(e) => setGroup(e.currentTarget.value)}>
               <option value="" disabled>
                 Escolha o grupo
               </option>
@@ -162,13 +132,7 @@ export function LinePicker({
           </label>
           <label>
             Seção
-            <input
-              name="section"
-              required
-              maxLength={80}
-              list={`${id}-secoes`}
-              placeholder={sections[0] ? `Ex.: ${sections[0]}` : "Ex.: Casa"}
-            />
+            <input name="section" required maxLength={80} list={`${id}-secoes`} placeholder={sections[0] ? `Ex.: ${sections[0]}` : "Ex.: Casa"} />
             <datalist id={`${id}-secoes`}>
               {sections.map((s) => (
                 <option key={s} value={s} />
@@ -181,11 +145,7 @@ export function LinePicker({
           </label>
           <div className={f.createActions}>
             <SubmitButton label="Criar e usar" pendingLabel="Criando…" />
-            <button
-              type="button"
-              className={ui.linkButton}
-              onClick={() => setOpen(false)}
-            >
+            <button type="button" className={ui.linkButton} onClick={() => setOpen(false)}>
               Cancelar
             </button>
           </div>
