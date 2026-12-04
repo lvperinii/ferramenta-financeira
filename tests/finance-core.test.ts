@@ -315,6 +315,9 @@ describe("régua do ciclo", () => {
   it("sem fatura fechada pendente depois do vencimento", () => {
     const [a] = cardTimelines([A], [], "2026-12-06");
     assert.equal(a.closed, null);
+  });
+});
+
 describe("pagamentos de fatura com descrições variadas", () => {
   it("reconhece pagamento por débito automático e abreviações", () => {
     for (const d of ["PAGTO DEB AUTOMATICO", "PAGAMENTO RECEBIDO", "PGTO FATURA", "DEB. AUT. FATURA", "Pagamento efetuado"]) {
