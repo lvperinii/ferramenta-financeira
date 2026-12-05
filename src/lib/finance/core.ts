@@ -290,30 +290,57 @@ export function skippedPayments(txs: CardTransaction[], cards: Map<string, CardR
   return out;
 }
 
+/**
+ * Número da parcela na descrição, mesmo grudado no nome da loja (o Itaú manda
+ * "LOJA01/12" e "LOJA P04/10"): "01/12", "P04/10", "PARC 2/10".
+ */
+export const INSTALLMENT_IN_TEXT = /(?:\bP(?:ARC(?:ELA)?)?\.?\s*)?\d{1,3}\s*(?:\/|\bDE\b)\s*\d{1,3}(?!\d)/g;
+
 function baseDescription(d: string): string {
   return d
     .toUpperCase()
-    .replace(/\b(PARC(ELA)?\.?|\d{1,2}\s*\/\s*\d{1,2}|\d+)\b/g, " ")
+    .replace(INSTALLMENT_IN_TEXT, " ")
+    .replace(/\bPARC(ELA)?\.?/g, " ")
+    .replace(/\d+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-/** A API só traz parcelas já lançadas; aqui projetamos as que faltam. */
+/** Diferença de valor aceita entre parcelas da mesma compra (arredondamento de centavos). */
+const INSTALLMENT_TOLERANCE_CENTS = 100;
+
+/**
+ * A API só traz parcelas já lançadas; aqui projetamos as que faltam.
+ * As parcelas de uma compra são reconhecidas por cartão, nº de parcelas, data
+ * da compra e descrição; o valor pode variar alguns centavos (a 1ª parcela
+ * costuma levar o resto da divisão). Duas parcelas com o mesmo número no mesmo
+ * mês são compras diferentes.
+ */
 export function projectInstallments(entries: Entry[]): Entry[] {
   const groups = new Map<string, Entry[]>();
   for (const e of entries) {
     if (e.origin !== "card" || !e.installment || !e.totalInstallments || e.cents <= 0) continue;
-    const key = [e.cardId, e.totalInstallments, Math.round(e.cents / 100), e.originDate ?? "", baseDescription(e.description)].join("|");
+    const key = [e.cardId, e.totalInstallments, e.originDate ?? "", baseDescription(e.description)].join("|");
     const list = groups.get(key);
     if (list) list.push(e);
     else groups.set(key, [e]);
   }
   const out: Entry[] = [];
   for (const list of groups.values()) {
-    const kmax = Math.max(...list.map((e) => e.installment ?? 0));
-    for (const last of list.filter((e) => e.installment === kmax)) {
+    // Separa compras distintas dentro do grupo: valor parecido e sem repetir a mesma parcela.
+    const series: Entry[][] = [];
+    for (const e of [...list].sort((a, b) => (a.installment ?? 0) - (b.installment ?? 0) || a.cents - b.cents)) {
+      const fit = series.find(
+        (s) => !s.some((x) => x.installment === e.installment) && Math.abs(s[s.length - 1].cents - e.cents) <= INSTALLMENT_TOLERANCE_CENTS,
+      );
+      if (fit) fit.push(e);
+      else series.push([e]);
+    }
+    for (const s of series) {
+      const last = s[s.length - 1];
+      const kmax = last.installment ?? 0;
       for (let j = kmax + 1; j <= (last.totalInstallments ?? 0); j++) {
-        out.push({ ...last, id: `${last.id}#p${j}`, origin: "projected", month: addMonths(last.month, j - kmax), installment: j });
+        out.push({ ...last, id: `${last.id}#p${j}`, origin: "projected", month: addMonths(last.month, j - kmax), installment: j, monthBy: undefined });
       }
     }
   }

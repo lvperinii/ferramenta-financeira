@@ -4,7 +4,7 @@
  * cartão, pela categoria) ou é o previsto/valor digitado (linhas pagas fora).
  * Meses no formato "AAAA-MM"; valores em centavos inteiros.
  */
-import { type Entry, type MonthlyValue, valueForMonth } from "./core.ts";
+import { type Entry, INSTALLMENT_IN_TEXT, type MonthlyValue, valueForMonth } from "./core.ts";
 
 export const PLAN_GROUPS = [
   { key: "fixas", label: "Despesas fixas" },
@@ -112,8 +112,8 @@ export function merchantKey(description: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toUpperCase()
+    .replace(INSTALLMENT_IN_TEXT, " ")
     .replace(/\bPARC(ELA)?\.?\b/g, " ")
-    .replace(/\b\d{1,3}\s*(\/|DE)\s*\d{1,3}\b/g, " ")
     .replace(/[^A-Z0-9]+/g, " ")
     .split(" ")
     .filter((w) => w && !/^\d+$/.test(w))

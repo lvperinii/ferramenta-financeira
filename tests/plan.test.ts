@@ -139,3 +139,12 @@ describe("memória das compras", () => {
     assert.equal(v.unplannedCardCents, 7000);
   });
 });
+
+describe("memória com parcela grudada na descrição", () => {
+  it("todas as parcelas têm a mesma chave de estabelecimento", () => {
+    assert.equal(merchantKey("GASAN MOVELARIAITA01/12"), merchantKey("GASAN MOVELARIAITA03/12"));
+    assert.equal(merchantKey("NUV*URBANSOFASAO P04/10"), merchantKey("NUV*URBANSOFASAO P05/10"));
+    assert.equal(merchantKey("ARTISTI TRANSPLANT18/21"), "ARTISTI TRANSPLANT");
+    assert.equal(merchantKey("LOJA 04/10"), "LOJA");
+  });
+});
