@@ -290,10 +290,18 @@ export function skippedPayments(txs: CardTransaction[], cards: Map<string, CardR
   return out;
 }
 
+/**
+ * Número da parcela na descrição, mesmo grudado no nome da loja (o Itaú manda
+ * "LOJA01/12" e "LOJA P04/10"): "01/12", "P04/10", "PARC 2/10".
+ */
+export const INSTALLMENT_IN_TEXT = /(?:\bP(?:ARC(?:ELA)?)?\.?\s*)?\d{1,3}\s*(?:\/|\bDE\b)\s*\d{1,3}(?!\d)/g;
+
 function baseDescription(d: string): string {
   return d
     .toUpperCase()
-    .replace(/\b(PARC(ELA)?\.?|\d{1,2}\s*\/\s*\d{1,2}|\d+)\b/g, " ")
+    .replace(INSTALLMENT_IN_TEXT, " ")
+    .replace(/\bPARC(ELA)?\.?/g, " ")
+    .replace(/\d+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }

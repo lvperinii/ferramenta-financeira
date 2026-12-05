@@ -199,7 +199,9 @@ dinheiro sai), não pelo mês da compra — o dono usa o prazo do cartão de pro
 - Parcelas futuras (`projectInstallments`): a API só traz as já lançadas; o
   app projeta as que faltam a partir da última parcela de cada compra. As
   parcelas de uma compra são reconhecidas por cartão, nº de parcelas, data da
-  compra e descrição; o valor pode variar até R$ 1,00 (a 1ª parcela costuma
+  compra e descrição sem o número da parcela (`INSTALLMENT_IN_TEXT`, que pega
+  também o número grudado no nome, como o Itaú manda: "LOJA01/12", "LOJA P04/10");
+  o valor pode variar até R$ 1,00 (a 1ª parcela costuma
   levar os centavos do arredondamento). Duas parcelas com o mesmo número no
   mesmo mês são compras diferentes.
 - Categoria: escolha manual → regra por trecho da descrição → regra por categoria

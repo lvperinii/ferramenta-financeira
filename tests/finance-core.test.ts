@@ -459,3 +459,27 @@ describe("parcelas com centavos diferentes (caso XP)", () => {
     assert.equal(projectInstallments(cardEntries([a, b], cards)).length, 4);
   });
 });
+
+describe("número da parcela grudado na descrição (caso Itaú)", () => {
+  const item = (id: string, description: string, k: number, n: number, cents: number, date: string) =>
+    tx({ id, date, purchaseDate: date, amountCents: -cents, description, installmentNumber: k, totalInstallments: n });
+  it("reconhece as parcelas como a mesma compra e prevê cada parcela uma vez só", () => {
+    const real = cardEntries(
+      [
+        item("g1", "GASAN MOVELARIAITA01/12", 1, 12, 41348, "2026-09-25"),
+        item("g2", "GASAN MOVELARIAITA02/12", 2, 12, 41344, "2026-09-25"),
+        item("g3", "GASAN MOVELARIAITA03/12", 3, 12, 41344, "2026-09-25"),
+        item("n3", "NUV*URBANSOFASAO P03/10", 3, 10, 32391, "2026-08-16"),
+        item("n4", "NUV*URBANSOFASAO P04/10", 4, 10, 32391, "2026-08-16"),
+        item("a17", "ARTISTI TRANSPLANT17/21", 17, 21, 37116, "2025-05-31"),
+        item("a18", "ARTISTI TRANSPLANT18/21", 18, 21, 37116, "2025-05-31"),
+      ],
+      cards,
+    );
+    const p = projectInstallments(real);
+    const count = (prefix: string) => p.filter((x) => x.description.startsWith(prefix)).map((x) => x.installment);
+    assert.deepEqual(count("GASAN"), [4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    assert.deepEqual(count("NUV"), [5, 6, 7, 8, 9, 10]);
+    assert.deepEqual(count("ARTISTI"), [19, 20, 21]);
+  });
+});
