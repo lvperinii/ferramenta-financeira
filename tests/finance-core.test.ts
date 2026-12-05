@@ -436,3 +436,26 @@ describe("conferência da fatura", () => {
     );
   });
 });
+
+describe("parcelas com centavos diferentes (caso XP)", () => {
+  const serie = (k: number, cents: number, date: string) =>
+    tx({ id: `s${k}`, date, purchaseDate: "2026-09-26", amountCents: -cents, description: "SHOPEE *MONVASTORE", installmentNumber: k, totalInstallments: 6 });
+  it("1ª parcela com centavos a mais não vira outra compra", () => {
+    const real = cardEntries([serie(1, 6450, "2026-09-26"), serie(2, 6445, "2026-10-26")], cards);
+    const p = projectInstallments(real);
+    assert.deepEqual(
+      p.map((x) => [x.installment, x.cents]),
+      [
+        [3, 6445],
+        [4, 6445],
+        [5, 6445],
+        [6, 6445],
+      ],
+    );
+  });
+  it("duas compras iguais no mesmo dia continuam sendo duas", () => {
+    const a = tx({ id: "a1", date: "2026-09-26", purchaseDate: "2026-09-26", amountCents: -5000, description: "LOJA", installmentNumber: 1, totalInstallments: 3 });
+    const b = tx({ id: "b1", date: "2026-09-26", purchaseDate: "2026-09-26", amountCents: -5030, description: "LOJA", installmentNumber: 1, totalInstallments: 3 });
+    assert.equal(projectInstallments(cardEntries([a, b], cards)).length, 4);
+  });
+});
