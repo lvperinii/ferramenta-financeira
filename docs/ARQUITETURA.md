@@ -410,8 +410,24 @@ Ordem de decisão (`assignEntries`, em `plan.ts`, puro e testado):
 4. **pela categoria**: a categoria da compra é a de uma linha do cartão.
 5. **sem linha**: fica em "No cartão, fora do planejamento".
 
+Se nenhuma linha serve, "+ Criar nova linha…" no seletor abre um formulário
+(nome, grupo, seção com as seções já usadas no grupo, previsto opcional). A
+linha nasce paga no cartão, valendo a partir do mês da fatura, e a compra e o
+estabelecimento já ficam ligados a ela (`criarLinha`).
+
 Escolher uma linha grava a escolha da compra e atualiza a memória (a correção
 mais recente vence). Escolher "Fora do planejamento" apaga a escolha e esquece
 o estabelecimento. As ações conferem que a compra (Pluggy ou importada), o
 cartão e a linha são do usuário logado; "Confirmar sugestões" recalcula no
 servidor, sem confiar no formulário. Valores nunca vão na URL.
+
+### 13.1 Conferência com o banco
+
+Em `/faturas`, "Conferir com o banco" (`Conferencia.tsx`) mostra, para o cartão e o mês:
+
+- o cadastro do ciclo (fechamento, vencimento, regra das parcelas) e o fechamento calculado da fatura;
+- o que o Open Finance enviou: a fatura do mês (se veio, é ela que o painel usa), as últimas faturas recebidas e o saldo do cartão;
+- a soma calculada separada por origem: lançamentos com fatura indicada pelo banco (`monthBy = "bill"`), colocados pela data de fechamento (`"rule"`) e parcelas previstas pelo sistema;
+- avisos: estornos, lançamentos a até 3 dias do fechamento, créditos tratados como pagamento de fatura (`skippedPayments`) e inversão de sinal.
+
+Cada compra também mostra de onde veio o mês. Serve para achar a causa quando a soma diverge do app do banco.

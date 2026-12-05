@@ -9,12 +9,13 @@ import { type AssignmentSource, PLAN_GROUPS, assignEntries, isActive } from "@/l
 import { getSessionEmail } from "@/lib/session";
 import { getOrCreateUserId } from "@/lib/users";
 import { AppHeader } from "../components/AppHeader";
-import { AutoSubmitSelect } from "../components/AutoSubmitSelect";
 import { SubmitButton } from "../components/ConfirmSubmit";
 import s from "../painel.module.css";
 import ui from "../ui.module.css";
 import f from "./faturas.module.css";
-import { confirmarSugestoes, escolherLinha } from "./actions";
+import { Conferencia } from "./Conferencia";
+import { LinePicker } from "./LinePicker";
+import { confirmarSugestoes, criarLinha, escolherLinha } from "./actions";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -61,7 +62,9 @@ async function Faturas({ searchParams }: { searchParams: SearchParams }) {
     return slot !== undefined && slot < SLOTS ? `var(--s${slot + 1})` : "var(--neutral)";
   };
 
-  const bill = data.entries.filter((e) => e.cardId === card.id && e.month === month && e.origin !== "fixed").sort((a, b) => b.date.localeCompare(a.date) || b.cents - a.cents);
+  const bill = data.entries
+    .filter((e) => e.cardId === card.id && e.month === month && e.origin !== "fixed")
+    .sort((a, b) => b.date.localeCompare(a.date) || b.cents - a.cents);
   const assigned = assignEntries(bill, data.plan, month, data.planAssign);
   const computed = bill.reduce((a, e) => a + e.cents, 0);
   const official = data.billTotals.get(card.id)?.get(month);
@@ -72,7 +75,10 @@ async function Faturas({ searchParams }: { searchParams: SearchParams }) {
 
   // Linhas ativas no mês, agrupadas por grupo e seção para o seletor.
   const active = data.plan.filter((l) => isActive(l, month)).sort((a, b) => a.position - b.position);
-  const optionGroups: { label: string; lines: { id: string; name: string }[] }[] = [];
+  const optionGroups: {
+    label: string;
+    lines: { id: string; name: string }[];
+  }[] = [];
   for (const g of PLAN_GROUPS) {
     for (const l of active.filter((x) => x.group === g.key)) {
       const label = `${g.label} · ${l.section}`;
@@ -81,6 +87,13 @@ async function Faturas({ searchParams }: { searchParams: SearchParams }) {
       og.lines.push({ id: l.id, name: l.name });
     }
   }
+
+  // Seções já usadas em cada grupo, para sugerir ao criar uma linha.
+  const groupOptions = PLAN_GROUPS.map((g) => ({
+    key: g.key,
+    label: g.label,
+    sections: [...new Set(active.filter((l) => l.group === g.key).map((l) => l.section))],
+  }));
 
   const href = (o: { cartao?: string; mes?: string; filtro?: string }) => {
     const q = new URLSearchParams();
@@ -91,13 +104,15 @@ async function Faturas({ searchParams }: { searchParams: SearchParams }) {
     if (fl !== "todas") q.set("filtro", fl);
     return `/faturas?${q.toString()}`;
   };
-  const msg = one("confirmadas")
-    ? `${one("confirmadas")} sugestões confirmadas e memorizadas.`
-    : one("salvo") === "fora"
-      ? "Escolha removida, e o estabelecimento foi esquecido. A compra volta a seguir a regra da categoria, se houver."
-      : one("salvo")
-        ? "Escolha salva. Compras desse estabelecimento nos próximos meses já entram nessa linha."
-        : null;
+  const msg = one("criada")
+    ? "Linha criada no planejamento (paga no cartão) e a compra já entrou nela. Ajuste o previsto em Planejamento quando quiser."
+    : one("confirmadas")
+      ? `${one("confirmadas")} sugestões confirmadas e memorizadas.`
+      : one("salvo") === "fora"
+        ? "Escolha removida, e o estabelecimento foi esquecido. A compra volta a seguir a regra da categoria, se houver."
+        : one("salvo")
+          ? "Escolha salva. Compras desse estabelecimento nos próximos meses já entram nessa linha."
+          : null;
 
   return (
     <div className={s.root}>
@@ -105,8 +120,8 @@ async function Faturas({ searchParams }: { searchParams: SearchParams }) {
         <div>
           <h1>Faturas</h1>
           <p className={ui.lede}>
-            Escolha em que linha do planejamento entra cada compra. O sistema memoriza o estabelecimento: nos próximos meses, a mesma loja já entra na
-            linha escolhida, e lojas parecidas chegam como sugestão para você conferir.
+            Escolha em que linha do planejamento entra cada compra. O sistema memoriza o estabelecimento: nos próximos meses, a mesma loja já entra na linha
+            escolhida, e lojas parecidas chegam como sugestão para você conferir.
           </p>
         </div>
         <nav className={s.months} aria-label="Mês da fatura">
@@ -166,6 +181,8 @@ async function Faturas({ searchParams }: { searchParams: SearchParams }) {
           </div>
         </div>
 
+        <Conferencia card={card} month={month} bill={bill} audit={data.audit.get(card.id)} today={data.today} />
+
         <div className={f.toolbar}>
           <nav className={f.filters} aria-label="Filtrar compras">
             {FILTERS.map((x) => {
@@ -210,7 +227,10 @@ async function Faturas({ searchParams }: { searchParams: SearchParams }) {
               </thead>
               <tbody>
                 {shown.map((e) => {
-                  const a = assigned.get(e.id) ?? { lineId: null, source: "none" as const };
+                  const a = assigned.get(e.id) ?? {
+                    lineId: null,
+                    source: "none" as const,
+                  };
                   const src = SOURCE[a.source];
                   return (
                     <tr key={e.id} id={`c-${e.id}`}>
@@ -220,39 +240,30 @@ async function Faturas({ searchParams }: { searchParams: SearchParams }) {
                         <span className={ui.cellSub}>
                           {e.category}
                           {e.installment ? ` · parcela ${e.installment}/${e.totalInstallments}` : ""}
-                          {e.origin === "projected" ? " · prevista" : ""}
+                          {e.origin === "projected"
+                            ? " · parcela prevista pelo sistema"
+                            : e.monthBy === "bill"
+                              ? " · fatura indicada pelo banco"
+                              : " · fatura pela data"}
                         </span>
                       </td>
                       <td className={`${ui.num} ${e.cents < 0 ? ui.positive : ""}`}>{brlCents(e.cents)}</td>
                       <td className={f.pick}>
-                        <form action={escolherLinha} className={f.pickForm}>
-                          <input type="hidden" name="cardId" value={card.id} />
-                          <input type="hidden" name="month" value={month} />
-                          <input type="hidden" name="filtro" value={filtro} />
-                          <input type="hidden" name="txKey" value={e.id} />
-                          <AutoSubmitSelect name="lineId" defaultValue={a.lineId ?? ""} label={`Linha do planejamento para ${e.description}`} className={f.select}>
-                            <option value="">Fora do planejamento</option>
-                            {optionGroups.map((og) => (
-                              <optgroup key={og.label} label={og.label}>
-                                {og.lines.map((l) => (
-                                  <option key={l.id} value={l.id}>
-                                    {l.name}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            ))}
-                          </AutoSubmitSelect>
-                          {a.source === "suggested" && a.lineId && (
-                            <button type="submit" name="lineId" value={a.lineId} className={ui.linkButton}>
-                              Confirmar
-                            </button>
-                          )}
-                          <noscript>
-                            <button type="submit" className={ui.linkButton}>
-                              Salvar
-                            </button>
-                          </noscript>
-                        </form>
+                        <LinePicker
+                          hidden={{
+                            cardId: card.id,
+                            month,
+                            filtro,
+                            txKey: e.id,
+                          }}
+                          description={e.description}
+                          current={a.lineId ?? ""}
+                          suggested={a.source === "suggested"}
+                          options={optionGroups}
+                          groups={groupOptions}
+                          choose={escolherLinha}
+                          create={criarLinha}
+                        />
                         <span className={`${f.source} ${src.className}`}>{src.label}</span>
                       </td>
                     </tr>

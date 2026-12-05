@@ -193,6 +193,8 @@ export type Entry = {
   totalInstallments: number | null;
   /** Data que identifica a compra original (igual em todas as parcelas), se conhecida. */
   originDate: string | null;
+  /** Como o mês foi decidido: fatura indicada pelo banco ou regra de fechamento do cartão. */
+  monthBy?: "bill" | "rule";
 };
 
 /** Pagamentos de fatura aparecem como crédito no cartão e não são gasto nem estorno. */
@@ -229,37 +231,60 @@ export function isBillPayment(description: string): boolean {
   return BILL_PAYMENT_PATTERNS.some((p) => d.includes(p));
 }
 
+/** Competência de um lançamento do cartão: a fatura indicada pelo banco ou a regra do ciclo. */
+function competence(t: CardTransaction, card: CardRules): { month: string; by: "bill" | "rule"; installment: number | null } {
+  const n = t.totalInstallments ?? 0;
+  const k = n > 1 && t.installmentNumber ? t.installmentNumber : null;
+  if (t.billDueDate) return { month: monthOf(t.billDueDate), by: "bill", installment: k };
+  const usePurchase = t.purchaseDate !== null || card.installmentDateMode === "purchase";
+  const base = t.purchaseDate ?? t.date;
+  const shift = usePurchase && k ? k - 1 : 0;
+  return { month: addMonths(monthOf(dueForPurchase(base, card)), shift), by: "rule", installment: k };
+}
+
+const skipsAsPayment = (t: CardTransaction) => t.amountCents > 0 && (t.billPayment || isBillPayment(t.description));
+
 export function cardEntries(txs: CardTransaction[], cards: Map<string, CardRules>): Entry[] {
   const out: Entry[] = [];
   for (const t of txs) {
     const card = cards.get(t.cardId);
     if (!card) continue;
-    if (t.amountCents > 0 && (t.billPayment || isBillPayment(t.description))) continue;
-    const n = t.totalInstallments ?? 0;
-    const k = n > 1 && t.installmentNumber ? t.installmentNumber : null;
-
-    let month: string;
-    if (t.billDueDate) {
-      month = monthOf(t.billDueDate);
-    } else {
-      const usePurchase = t.purchaseDate !== null || card.installmentDateMode === "purchase";
-      const base = t.purchaseDate ?? t.date;
-      const shift = usePurchase && k ? k - 1 : 0;
-      month = addMonths(monthOf(dueForPurchase(base, card)), shift);
-    }
-
+    if (skipsAsPayment(t)) continue;
+    const c = competence(t, card);
     out.push({
       id: t.id,
       origin: "card",
       cardId: card.id,
       date: t.purchaseDate ?? t.date,
-      month,
+      month: c.month,
       description: t.description,
       category: t.category,
       cents: -t.amountCents,
-      installment: k,
-      totalInstallments: k ? n : null,
+      installment: c.installment,
+      totalInstallments: c.installment ? (t.totalInstallments ?? null) : null,
       originDate: t.purchaseDate ?? (card.installmentDateMode === "purchase" ? t.date : null),
+      monthBy: c.by,
+    });
+  }
+  return out;
+}
+
+/** Créditos que não entram na fatura por parecerem pagamento dela (para conferência). */
+export type SkippedCredit = { id: string; cardId: string; month: string; date: string; description: string; cents: number; reason: "valor" | "descrição" };
+
+export function skippedPayments(txs: CardTransaction[], cards: Map<string, CardRules>): SkippedCredit[] {
+  const out: SkippedCredit[] = [];
+  for (const t of txs) {
+    const card = cards.get(t.cardId);
+    if (!card || !skipsAsPayment(t)) continue;
+    out.push({
+      id: t.id,
+      cardId: card.id,
+      month: competence(t, card).month,
+      date: t.date,
+      description: t.description,
+      cents: t.amountCents,
+      reason: t.billPayment ? "valor" : "descrição",
     });
   }
   return out;

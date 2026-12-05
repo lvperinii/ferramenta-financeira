@@ -1,13 +1,14 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, max } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { accounts, cards, connections, importedTransactions, planAssignments, planLines, planMemory, transactions } from "@/db/schema";
+import { accounts, cards, connections, importedTransactions, planAmounts, planAssignments, planLines, planMemory, transactions } from "@/db/schema";
+import { centsToMoney, parseUserAmount } from "@/lib/finance/core";
 import { loadFinance } from "@/lib/finance/load";
-import { assignEntries, merchantKey, txKeyOf } from "@/lib/finance/plan";
+import { PLAN_GROUPS, assignEntries, merchantKey, txKeyOf } from "@/lib/finance/plan";
 import { getSessionEmail } from "@/lib/session";
 import { getOrCreateUserId } from "@/lib/users";
 
@@ -26,7 +27,12 @@ const monthInput = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const filterInput = z.enum(["todas", "revisar", "sem-linha"]).optional();
 
 function back(v: { cardId: string; month: string; filtro?: string }, extra: Record<string, string> = {}, anchor = ""): never {
-  const q = new URLSearchParams({ cartao: v.cardId, mes: v.month, ...(v.filtro && v.filtro !== "todas" ? { filtro: v.filtro } : {}), ...extra });
+  const q = new URLSearchParams({
+    cartao: v.cardId,
+    mes: v.month,
+    ...(v.filtro && v.filtro !== "todas" ? { filtro: v.filtro } : {}),
+    ...extra,
+  });
   redirect(`/faturas?${q.toString()}${anchor}`);
 }
 
@@ -69,13 +75,19 @@ async function remember(userId: string, txKey: string, description: string, line
   await db
     .insert(planAssignments)
     .values({ userId, txKey, lineId })
-    .onConflictDoUpdate({ target: [planAssignments.userId, planAssignments.txKey], set: { lineId } });
+    .onConflictDoUpdate({
+      target: [planAssignments.userId, planAssignments.txKey],
+      set: { lineId },
+    });
   const key = merchantKey(description);
   if (key) {
     await db
       .insert(planMemory)
       .values({ userId, merchantKey: key, lineId })
-      .onConflictDoUpdate({ target: [planMemory.userId, planMemory.merchantKey], set: { lineId, updatedAt: new Date() } });
+      .onConflictDoUpdate({
+        target: [planMemory.userId, planMemory.merchantKey],
+        set: { lineId, updatedAt: new Date() },
+      });
   }
 }
 
@@ -110,7 +122,11 @@ export async function escolherLinha(formData: FormData): Promise<void> {
   back(v, { salvo: v.lineId === "" ? "fora" : "1" }, `#c-${encodeURIComponent(v.txKey)}`);
 }
 
-const confirmSchema = z.object({ cardId: z.uuid(), month: monthInput, filtro: filterInput });
+const confirmSchema = z.object({
+  cardId: z.uuid(),
+  month: monthInput,
+  filtro: filterInput,
+});
 
 /** Confirma de uma vez as sugestões (estabelecimentos parecidos) da fatura aberta. */
 export async function confirmarSugestoes(formData: FormData): Promise<void> {
@@ -137,4 +153,63 @@ export async function confirmarSugestoes(formData: FormData): Promise<void> {
   }
   refresh();
   back(v, { confirmadas: String(n) });
+}
+
+const createSchema = z.object({
+  cardId: z.uuid(),
+  month: monthInput,
+  filtro: filterInput,
+  txKey: z.string().min(1).max(80),
+  name: z.string().trim().min(1, "Dê um nome à linha.").max(80),
+  group: z.enum(PLAN_GROUPS.map((g) => g.key) as [string, ...string[]], "Escolha o grupo."),
+  section: z.string().trim().min(1, "Escolha ou digite a seção.").max(80),
+  amount: z.string().max(30).optional(),
+});
+
+/**
+ * Cria uma linha do planejamento (paga no cartão, a partir do mês da fatura)
+ * e já liga esta compra e o estabelecimento a ela.
+ */
+export async function criarLinha(formData: FormData): Promise<void> {
+  const userId = await requireUserId();
+  const raw = Object.fromEntries(formData);
+  const r = createSchema.safeParse(raw);
+  if (!r.success) {
+    const ctx = z.object({ cardId: z.uuid(), month: monthInput, filtro: filterInput }).safeParse(raw);
+    const message = r.error.issues[0]?.message ?? "Dados inválidos.";
+    if (ctx.success) back(ctx.data, { erro: message });
+    redirect(`/faturas?erro=${encodeURIComponent(message)}`);
+  }
+  const v = r.data;
+  const amountText = v.amount?.trim() ?? "";
+  const cents = amountText === "" ? 0 : parseUserAmount(amountText);
+  if (cents === null || cents < 0) back(v, { erro: "Previsto inválido (use, por exemplo, 1.234,56)." });
+  const txKey = txKeyOf(v.txKey);
+  const description = await ownDescription(userId, txKey);
+  if (description === null) back(v, { erro: "Compra não encontrada." });
+  const db = getDb();
+  const start = `${v.month}-01`;
+  const [{ top }] = await db
+    .select({ top: max(planLines.position) })
+    .from(planLines)
+    .where(eq(planLines.userId, userId));
+  const lineId = await db.transaction(async (tx) => {
+    const [line] = await tx
+      .insert(planLines)
+      .values({
+        userId,
+        group: v.group,
+        section: v.section,
+        name: v.name,
+        position: (top ?? 0) + 1,
+        payment: "card",
+        startMonth: start,
+      })
+      .returning({ id: planLines.id });
+    await tx.insert(planAmounts).values({ lineId: line.id, month: start, amount: centsToMoney(cents) });
+    return line.id;
+  });
+  await remember(userId, txKey, description, lineId);
+  refresh();
+  back(v, { criada: "1" }, `#c-${encodeURIComponent(v.txKey)}`);
 }
