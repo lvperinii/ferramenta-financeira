@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { connection } from "next/server";
 import { getDb } from "@/db";
 import { connections } from "@/db/schema";
 import { getServerEnv } from "@/lib/env";
@@ -20,6 +21,8 @@ function secretMatches(received: string, expected: string): boolean {
  * coleta no banco (o resultado chega pelo webhook ou na leitura do dia seguinte).
  */
 export async function GET(request: Request) {
+  // Sempre na hora da chamada: nunca pré-gerada no build.
+  await connection();
   const expected = getServerEnv().CRON_SECRET;
   const auth = request.headers.get("authorization") ?? "";
   if (!expected || !secretMatches(auth, `Bearer ${expected}`)) {
