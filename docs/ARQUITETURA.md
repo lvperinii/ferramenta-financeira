@@ -189,6 +189,11 @@ dinheiro sai), não pelo mês da compra — o dono usa o prazo do cartão de pro
   lista os maiores créditos de cada cartão e como cada um foi tratado.
 - Atualização: o MeuPluggy coleta os dados do banco uma vez por dia (segundo o
   README oficial); o painel mostra a data da última coleta (`pluggy_updated_at`).
+  Selo no cabeçalho de todas as páginas (`UpdateStatus`, lógica pura em
+  `freshness.ts`): verde quando todos os bancos têm coleta de hoje (dia de São
+  Paulo), amarelo quando algum ainda não, vermelho quando uma conexão pede ação
+  (LOGIN_ERROR, OUTDATED, WAITING_*). Sem data de coleta informada pela Pluggy,
+  usa a hora em que o app leu os dados e diz isso.
 - Sinal por banco: há bancos que mandam as compras do cartão como CREDIT. Por
   conta de cartão, se a maioria dos lançamentos (fora pagamentos) vier com sinal
   de entrada, o app inverte (`cardSignInversion`). A maioria é avaliada

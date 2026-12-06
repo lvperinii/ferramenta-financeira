@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { signOut } from "@/auth";
 import ui from "../ui.module.css";
+import { UpdateStatus } from "./UpdateStatus";
 
 const LINKS = [
   { href: "/", label: "Painel" },
@@ -33,6 +34,7 @@ export function AppHeader({ current, email }: { current: AppRoute; email: string
         </nav>
       </div>
       <div className={ui.account}>
+        <UpdateStatus email={email} />
         <span translate="no">{email}</span>
         <form action={sair}>
           <button type="submit" className={ui.linkButton}>

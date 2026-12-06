@@ -64,7 +64,7 @@
   min-width: 0;
 }
 
-.account span {
+.account > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
