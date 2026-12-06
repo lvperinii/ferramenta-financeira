@@ -1,0 +1,111 @@
+/* Selo de atualização dos dados no cabeçalho. */
+.status {
+  position: relative;
+  font-size: 13px;
+}
+
+.status > summary {
+  list-style: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.status > summary::-webkit-details-marker {
+  display: none;
+}
+
+.status > summary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--g-dot);
+  flex: none;
+}
+
+.ok {
+  --g-dot: #2e8b57;
+}
+.stale {
+  --g-dot: #d19a00;
+}
+.problem {
+  --g-dot: #c0392b;
+}
+
+.ok > summary {
+  border-color: color-mix(in srgb, #2e8b57 45%, var(--rule));
+}
+.stale > summary {
+  border-color: color-mix(in srgb, #d19a00 55%, var(--rule));
+  background: color-mix(in srgb, #d19a00 10%, transparent);
+}
+.problem > summary {
+  border-color: color-mix(in srgb, #c0392b 55%, var(--rule));
+  background: color-mix(in srgb, #c0392b 10%, transparent);
+  font-weight: 600;
+}
+
+.panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  width: min(340px, calc(100vw - 32px));
+  padding: 12px 14px;
+  background: var(--surface-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+
+.panel ul {
+  list-style: none;
+  margin: 8px 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.panel li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.mark {
+  width: 14px;
+  flex: none;
+  text-align: center;
+  font-weight: 700;
+}
+
+.note,
+.sub {
+  color: var(--graphite);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.sub {
+  display: block;
+}
+
+@media (max-width: 640px) {
+  .panel {
+    left: 0;
+    right: auto;
+  }
+}
