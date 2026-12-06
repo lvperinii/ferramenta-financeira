@@ -57,6 +57,13 @@
       "when": 1796426977878,
       "tag": "0007_memoria_faturas",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796595008911,
+      "tag": "0008_atualizacao_diaria",
+      "breakpoints": true
     }
   ]
 }

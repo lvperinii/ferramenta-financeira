@@ -2,7 +2,7 @@ import "server-only";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { connections } from "@/db/schema";
+import { accounts, connections } from "@/db/schema";
 import { dayInSaoPaulo, freshness } from "@/lib/finance/freshness";
 import { getOrCreateUserId } from "@/lib/users";
 import st from "./UpdateStatus.module.css";
@@ -13,12 +13,21 @@ const dayTime = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-dig
 /** Selo no cabeçalho: os dados dos bancos de hoje já chegaram? Só lê as conexões do usuário logado. */
 export async function UpdateStatus({ email }: { email: string }) {
   const userId = await getOrCreateUserId(email);
-  const rows = await getDb()
-    .select({ name: connections.connectorName, status: connections.status, collectedAt: connections.pluggyUpdatedAt, syncedAt: connections.lastSyncedAt })
+  const db = getDb();
+  const rows = await db
+    .select({ id: connections.id, name: connections.connectorName, status: connections.status, collectedAt: connections.pluggyUpdatedAt, syncedAt: connections.lastSyncedAt })
     .from(connections)
     .where(eq(connections.userId, userId));
+  // Nome pelos cartões/contas da conexão ("MeuPluggy" sozinho não diz qual banco é).
+  const accs = await db
+    .select({ connectionId: accounts.connectionId, name: accounts.name })
+    .from(accounts)
+    .innerJoin(connections, eq(accounts.connectionId, connections.id))
+    .where(eq(connections.userId, userId));
+  const names = new Map<string, string[]>();
+  for (const a of accs) names.set(a.connectionId, [...(names.get(a.connectionId) ?? []), a.name]);
   const f = freshness(
-    rows.map((r) => ({ ...r, name: r.name ?? "Banco" })),
+    rows.map((r) => ({ ...r, name: names.get(r.id)?.join(", ") ?? r.name ?? "Banco" })),
     dayInSaoPaulo(new Date()),
   );
   if (f.level === "none") return null;

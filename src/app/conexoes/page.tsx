@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, max } from "drizzle-orm";
 import { getDb } from "@/db";
-import { accounts, connections, transactions } from "@/db/schema";
+import { accounts, connections, transactions, webhookEvents } from "@/db/schema";
 import { invertsTransaction } from "@/lib/finance/core";
 import { cardSignInversion } from "@/lib/finance/load";
 import { getServerEnv } from "@/lib/env";
@@ -55,11 +55,30 @@ async function Conexoes() {
       balance: accounts.balance,
       currencyCode: accounts.currencyCode,
       connectorName: connections.connectorName,
+      connectionId: accounts.connectionId,
     })
     .from(accounts)
     .innerJoin(connections, eq(accounts.connectionId, connections.id))
     .where(eq(connections.userId, userId))
     .orderBy(connections.connectorName, accounts.name);
+
+  // Nome de cada conexão pelos cartões/contas dela ("MeuPluggy" sozinho não diz qual banco é).
+  const namesByConnection = new Map<string, string[]>();
+  for (const a of myAccounts) namesByConnection.set(a.connectionId, [...(namesByConnection.get(a.connectionId) ?? []), a.name]);
+
+  // Último aviso (webhook) recebido de cada conexão do usuário.
+  const itemIds = myConnections.map((c) => c.pluggyItemId);
+  const lastWebhook = new Map(
+    itemIds.length === 0
+      ? []
+      : (
+          await db
+            .select({ itemId: webhookEvents.itemId, at: max(webhookEvents.receivedAt) })
+            .from(webhookEvents)
+            .where(and(isNotNull(webhookEvents.itemId), inArray(webhookEvents.itemId, itemIds)))
+            .groupBy(webhookEvents.itemId)
+        ).map((r) => [r.itemId, r.at]),
+  );
 
   const recent = await db
     .select({
@@ -123,7 +142,8 @@ async function Conexoes() {
             {myConnections.map((c) => (
               <div key={c.id} className={ui.bankRow}>
                 <div>
-                  <strong>{c.connectorName ?? "Banco"}</strong>
+                  <strong>{namesByConnection.get(c.id)?.join(", ") ?? c.connectorName ?? "Banco"}</strong>
+                  {namesByConnection.has(c.id) && c.connectorName && <span className={ui.cellSub}>via {c.connectorName}</span>}
                   <span className={`${ui.cellSub} ${NEEDS_RECONNECT.has(c.status) ? ui.warn : ""}`}>{STATUS_LABEL[c.status] ?? c.status}</span>
                 </div>
                 <div className={ui.small}>
@@ -132,6 +152,27 @@ async function Conexoes() {
                   <br />
                   <span className={ui.muted}>Sincronizado aqui em </span>
                   {c.lastSyncedAt ? dateTime.format(c.lastSyncedAt) : "nunca"}
+                  <details className={ui.diag}>
+                    <summary>Diagnóstico da atualização</summary>
+                    <ul>
+                      <li>
+                        Aviso automático (webhook):{" "}
+                        {c.webhookRegistered === null
+                          ? "ainda não verificado (use Sincronizar agora)"
+                          : c.webhookRegistered
+                            ? "registrado"
+                            : "não registrado nesta conexão (Sincronizar agora registra)"}
+                      </li>
+                      <li>Último aviso recebido: {lastWebhook.get(c.pluggyItemId) ? dateTime.format(lastWebhook.get(c.pluggyItemId)!) : "nenhum"}</li>
+                      <li>Próxima atualização agendada pela Pluggy: {c.nextAutoSyncAt ? dateTime.format(c.nextAutoSyncAt) : "nenhuma"}</li>
+                      <li>
+                        Último pedido de atualização feito pelo app:{" "}
+                        {c.lastUpdateRequestAt
+                          ? `${dateTime.format(c.lastUpdateRequestAt)}${c.lastUpdateRequestError ? `, recusado: ${c.lastUpdateRequestError}` : ", aceito"}`
+                          : "nenhum ainda"}
+                      </li>
+                    </ul>
+                  </details>
                 </div>
                 <div className={ui.bankActions}>
                   {NEEDS_RECONNECT.has(c.status) && <ConnectBank includeSandbox={env.PLUGGY_INCLUDE_SANDBOX} connectionId={c.id} label="Reconectar" />}

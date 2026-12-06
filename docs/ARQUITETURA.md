@@ -327,6 +327,15 @@ docs/                                arquitetura e plano
 - **Segredos:** variáveis de ambiente da Vercel, separadas por ambiente.
 - **CI:** lint, typecheck, testes, build e `npm audit` em todo PR.
 - **Observabilidade:** logs da Vercel sem dados sensíveis; status das conexões no painel.
+- **Atualização diária:** Vercel Cron (`vercel.json`, 09:00 UTC = 06:00 em São
+  Paulo) chama `/api/cron/atualizar` com `Authorization: Bearer <CRON_SECRET>`
+  (sem `CRON_SECRET` a rota responde 404; fora do `proxy`). Para cada conexão:
+  lê o que a Pluggy tem (`syncConnection`) e pede nova coleta
+  (`requestBankUpdate` → `updateItem`, que também registra o webhook no item,
+  para conexões criadas antes do webhook existir). "Sincronizar agora" faz o
+  mesmo. Conexões mostra o diagnóstico: webhook registrado, último aviso
+  recebido, próxima atualização agendada pela Pluggy (`nextAutoSyncAt`) e
+  resultado do último pedido (`last_update_request_*`, só código e mensagem curta).
 - **Backups:** restauração pontual do Neon; exportação CSV manual pelo app (Fase 5).
 
 ## 8. Riscos e pontos em aberto

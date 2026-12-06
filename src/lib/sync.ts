@@ -4,7 +4,7 @@ import type { Account, CreditCardBills, Investment, Transaction } from "pluggy-s
 import { getDb } from "@/db";
 import { accounts, connections, creditCardBills, investments, transactions } from "@/db/schema";
 import { signedAmount, toMoney } from "@/lib/money";
-import { getPluggyClient, isPluggyNotFound } from "@/lib/pluggy";
+import { getPluggyClient, isPluggyNotFound, pluggyWebhookUrl } from "@/lib/pluggy";
 
 /** Janela de transações buscada a cada sincronização. */
 const SYNC_WINDOW_DAYS = 365;
@@ -15,6 +15,60 @@ export type SyncResult =
   | { status: "synced"; accounts: number; transactions: number; investments: number; bills: number }
   | { status: "not_ready"; itemStatus: string }
   | { status: "deleted" };
+
+/** O item na Pluggy avisa este app? (compara com a URL esperada; null se o app não tem webhook). */
+function webhookMatches(url: string | null | undefined): boolean | null {
+  const expected = pluggyWebhookUrl();
+  if (!expected) return null;
+  return url === expected;
+}
+
+/** Erro da Pluggy em texto curto para diagnóstico (sem corpo completo, sem segredos). */
+function describePluggyError(error: unknown): string {
+  if (typeof error === "object" && error !== null) {
+    const e = error as { code?: unknown; statusCode?: unknown; message?: unknown };
+    const code = e.code ?? e.statusCode;
+    const message = typeof e.message === "string" ? e.message.replace(/https?:\/\/\S+/g, "[url]").slice(0, 160) : "";
+    if (code !== undefined || message) return [code, message].filter(Boolean).join(": ");
+  }
+  return "erro desconhecido";
+}
+
+export type UpdateRequestResult = { ok: true; itemStatus: string } | { ok: false; error: string };
+
+/**
+ * Pede à Pluggy uma nova coleta no banco (os dados chegam minutos depois, pelo
+ * webhook, ou na próxima leitura). Aproveita para (re)registrar o webhook do app
+ * no item: conexões criadas antes do webhook existir ficavam sem aviso.
+ */
+export async function requestBankUpdate(connectionId: string): Promise<UpdateRequestResult> {
+  const db = getDb();
+  const [connection] = await db.select().from(connections).where(eq(connections.id, connectionId)).limit(1);
+  if (!connection) return { ok: false, error: "conexão não encontrada" };
+  const webhookUrl = pluggyWebhookUrl();
+  try {
+    const item = await getPluggyClient().updateItem(connection.pluggyItemId, undefined, webhookUrl ? { webhookUrl } : undefined);
+    await db
+      .update(connections)
+      .set({
+        status: item.status,
+        nextAutoSyncAt: item.nextAutoSyncAt ? new Date(item.nextAutoSyncAt) : null,
+        webhookRegistered: webhookMatches(item.webhookUrl),
+        lastUpdateRequestAt: new Date(),
+        lastUpdateRequestError: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(connections.id, connection.id));
+    return { ok: true, itemStatus: item.status };
+  } catch (error) {
+    const message = describePluggyError(error);
+    await db
+      .update(connections)
+      .set({ lastUpdateRequestAt: new Date(), lastUpdateRequestError: message, updatedAt: new Date() })
+      .where(eq(connections.id, connection.id));
+    return { ok: false, error: message };
+  }
+}
 
 function isoDate(value: Date | string): string {
   return (value instanceof Date ? value : new Date(value)).toISOString().slice(0, 10);
@@ -92,6 +146,8 @@ export async function syncConnection(connectionId: string): Promise<SyncResult> 
       executionStatus: item.executionStatus ?? null,
       statusDetail: item.statusDetail ?? null,
       pluggyUpdatedAt: item.lastUpdatedAt ? new Date(item.lastUpdatedAt) : null,
+      nextAutoSyncAt: item.nextAutoSyncAt ? new Date(item.nextAutoSyncAt) : null,
+      webhookRegistered: webhookMatches(item.webhookUrl),
       updatedAt: new Date(),
     })
     .where(eq(connections.id, connection.id));

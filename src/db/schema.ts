@@ -48,6 +48,14 @@ export const connections = pgTable(
     // Quando a Pluggy/MeuPluggy coletou os dados do banco pela última vez.
     pluggyUpdatedAt: timestamp("pluggy_updated_at", { withTimezone: true }),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    // Diagnóstico da atualização automática (nenhum dado financeiro).
+    /** Próxima atualização que a Pluggy agendou por conta própria (null = nenhuma). */
+    nextAutoSyncAt: timestamp("next_auto_sync_at", { withTimezone: true }),
+    /** O item na Pluggy está com o endereço do webhook deste app. */
+    webhookRegistered: boolean("webhook_registered"),
+    /** Último pedido de atualização feito pelo app à Pluggy e o erro, se houve. */
+    lastUpdateRequestAt: timestamp("last_update_request_at", { withTimezone: true }),
+    lastUpdateRequestError: text("last_update_request_error"),
     createdAt,
     updatedAt,
   },
