@@ -32,6 +32,9 @@ const serverEnvSchema = z.object({
     .default("false")
     .transform((value) => value === "true"),
 
+  // Segredo da rotina diária (Vercel Cron envia "Authorization: Bearer <CRON_SECRET>")
+  CRON_SECRET: z.string().min(32, "CRON_SECRET precisa ter pelo menos 32 caracteres").optional(),
+
   // Endereço público do app (ex.: https://meu-app.vercel.app), usado no webhook
   APP_URL: z.url().optional(),
 

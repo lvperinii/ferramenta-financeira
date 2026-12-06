@@ -8,7 +8,7 @@ import { connections } from "@/db/schema";
 import { findOwnedConnection } from "@/lib/connections";
 import { getPluggyClient, isPluggyNotFound } from "@/lib/pluggy";
 import { getSessionEmail } from "@/lib/session";
-import { syncConnection } from "@/lib/sync";
+import { requestBankUpdate, syncConnection } from "@/lib/sync";
 import { audit, getOrCreateUserId } from "@/lib/users";
 
 /** Intervalo mínimo entre sincronizações manuais da mesma conexão. */
@@ -39,12 +39,20 @@ export async function sincronizarAgora(connectionId: string): Promise<ActionResu
 
   try {
     const result = await syncConnection(connection.id);
-    refresh();
-    if (result.status === "synced") {
-      return { ok: true, message: `Atualizado: ${result.accounts} conta(s), ${result.transactions} transação(ões), ${result.investments} investimento(s).` };
+    if (result.status === "deleted") {
+      refresh();
+      return { ok: true, message: "A conexão não existe mais na Pluggy e foi removida." };
     }
-    if (result.status === "deleted") return { ok: true, message: "A conexão não existe mais na Pluggy e foi removida." };
-    return { ok: false, message: `O banco ainda não está pronto (status: ${result.itemStatus}).` };
+    // Depois de ler o que a Pluggy já tem, pede uma coleta nova no banco.
+    const update = await requestBankUpdate(connection.id);
+    refresh();
+    const read =
+      result.status === "synced"
+        ? `Lido: ${result.accounts} conta(s), ${result.transactions} transação(ões). `
+        : `O banco ainda está atualizando (status: ${result.itemStatus}). `;
+    return update.ok
+      ? { ok: true, message: `${read}Pedido de atualização enviado ao banco; os dados novos chegam sozinhos em alguns minutos.` }
+      : { ok: false, message: `${read}A Pluggy recusou o pedido de atualização: ${update.error}` };
   } catch (error) {
     console.error("sincronizarAgora: falha", error instanceof Error ? error.name : "unknown");
     return { ok: false, message: "Não foi possível sincronizar agora. Tente mais tarde." };

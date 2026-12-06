@@ -5,8 +5,8 @@ export { auth as proxy } from "@/auth";
 
 export const config = {
   matcher: [
-    // Tudo, exceto: rotas do Auth.js, página de login, webhooks
-    // (autenticados por segredo próprio) e arquivos estáticos.
-    "/((?!api/auth|api/webhooks|login|_next/static|_next/image|favicon.ico|robots.txt).*)",
+    // Tudo, exceto: rotas do Auth.js, página de login, webhooks e rotina
+    // diária (autenticados por segredo próprio) e arquivos estáticos.
+    "/((?!api/auth|api/webhooks|api/cron|login|_next/static|_next/image|favicon.ico|robots.txt).*)",
   ],
 };

@@ -426,3 +426,18 @@
     justify-content: flex-start;
   }
 }
+
+/* Diagnóstico recolhível (Conexões). */
+.diag {
+  margin-top: 6px;
+}
+
+.diag > summary {
+  cursor: pointer;
+  color: var(--graphite);
+}
+
+.diag ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
